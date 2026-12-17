@@ -15,6 +15,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<CenterStudentEnrollment> CenterStudentEnrollments => Set<CenterStudentEnrollment>();
     public DbSet<StudentParentRequest> StudentParentRequests => Set<StudentParentRequest>();
     public DbSet<AdminRoleApplication> AdminRoleApplications => Set<AdminRoleApplication>();
+    public DbSet<Review> Reviews => Set<Review>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -39,6 +40,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.Property(x => x.Category).HasMaxLength(120).IsRequired();
             entity.Property(x => x.District).HasMaxLength(100).IsRequired();
             entity.Property(x => x.MinPrice).HasPrecision(10, 2);
+            entity.Property(x => x.Phone).HasMaxLength(16);
+            entity.Property(x => x.Description).HasMaxLength(2000);
+            entity.Property(x => x.TelegramChatId).HasMaxLength(64);
+            entity.Property(x => x.Image).HasMaxLength(500);
             entity.HasOne<AppUser>()
                 .WithMany()
                 .HasForeignKey(x => x.OwnerId)
@@ -98,6 +103,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.Property(x => x.ProposedAddress).HasMaxLength(240);
             entity.Property(x => x.ProposedLandmark).HasMaxLength(180);
             entity.Property(x => x.ProposedAge).HasMaxLength(80);
+            entity.Property(x => x.ProposedPhone).HasMaxLength(16);
             entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             entity.Property(x => x.ReviewNote).HasMaxLength(1000);
             entity.HasOne<AppUser>()
@@ -203,6 +209,24 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 .WithMany()
                 .HasForeignKey(x => x.ParentId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<Review>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => new { x.CenterId, x.AuthorId }).IsUnique();
+            entity.HasIndex(x => new { x.CenterId, x.CreatedAt });
+            entity.Property(x => x.CenterId).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.Text).HasMaxLength(Review.MaxTextLength);
+            entity.ToTable(table => table.HasCheckConstraint("CK_Reviews_Rating", "\"Rating\" BETWEEN 1 AND 5"));
+            entity.HasOne<EducationCenter>()
+                .WithMany()
+                .HasForeignKey(x => x.CenterId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<AppUser>()
+                .WithMany()
+                .HasForeignKey(x => x.AuthorId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

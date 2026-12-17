@@ -314,16 +314,5 @@ public sealed class AuthService(IUserRepository users, JwtSettings settings, App
             throw new ArgumentException("Пароль должен содержать от 8 до 128 символов");
     }
 
-    private static string NormalizePhone(string phone)
-    {
-        if (string.IsNullOrWhiteSpace(phone))
-            throw new ArgumentException("Введите номер в формате +992XXXXXXXXX");
-
-        var digits = new string(phone.Where(char.IsDigit).ToArray());
-        if (digits.Length == 9)
-            digits = "992" + digits;
-        if (!digits.StartsWith("992", StringComparison.Ordinal) || digits.Length != 12)
-            throw new ArgumentException("Введите номер в формате +992XXXXXXXXX");
-        return "+" + digits;
-    }
+    private static string NormalizePhone(string phone) => PhoneNumber.Normalize(phone);
 }

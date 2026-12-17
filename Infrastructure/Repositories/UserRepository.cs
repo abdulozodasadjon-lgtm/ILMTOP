@@ -13,17 +13,6 @@ public sealed class UserRepository(AppDbContext dbContext) : IUserRepository
     public Task<AppUser?> FindByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         dbContext.Users.SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
 
-    public async Task<IReadOnlyCollection<AppUser>> GetAllAsync(CancellationToken cancellationToken = default) =>
-        await dbContext.Users.AsNoTracking().OrderBy(x => x.FullName).ToArrayAsync(cancellationToken);
-
-    public async Task<IReadOnlyCollection<AppUser>> GetForParentAsync(
-        Guid parentId,
-        CancellationToken cancellationToken = default) =>
-        await dbContext.Users.AsNoTracking()
-            .Where(x => x.ParentId == parentId && x.Role == UserRole.Student)
-            .OrderBy(x => x.FullName)
-            .ToArrayAsync(cancellationToken);
-
     public Task<int> CountActiveByRoleAsync(UserRole role, CancellationToken cancellationToken = default) =>
         dbContext.Users.CountAsync(x => x.Role == role && x.IsActive, cancellationToken);
 

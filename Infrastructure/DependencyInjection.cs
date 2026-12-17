@@ -1,8 +1,10 @@
 using ILMTOP.Application.Interfaces;
 using ILMTOP.Application.Services;
+using ILMTOP.Infrastructure.Notifications;
 using ILMTOP.Infrastructure.Persistence;
 using ILMTOP.Infrastructure.Repositories;
 using ILMTOP.Infrastructure.Security;
+using ILMTOP.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -35,6 +37,23 @@ public static class DependencyInjection
         services.AddScoped<AdminService>();
         services.AddScoped<CatalogService>();
         services.AddScoped<LeadService>();
+
+        services.AddScoped<ICenterPortalService, CenterPortalService>();
+        services.AddScoped<IAccountRequestService, AccountRequestService>();
+        services.AddScoped<IUserAdministrationService, UserAdministrationService>();
+        services.AddScoped<ILeadWorkflowService, LeadWorkflowService>();
+        services.AddScoped<IReviewService, ReviewService>();
+        services.AddScoped<ICenterMediaService, CenterMediaService>();
+
+        services.AddSingleton(new NotificationOptions
+        {
+            TelegramBotToken = configuration["Notifications:TelegramBotToken"]
+        });
+        services.AddSingleton<NotificationQueue>();
+        services.AddSingleton<INotificationQueue>(provider => provider.GetRequiredService<NotificationQueue>());
+        services.AddHttpClient<ITelegramSender, TelegramBotSender>(client => client.Timeout = TimeSpan.FromSeconds(10));
+        services.AddSingleton<ISmsSender, LoggingSmsSender>();
+        services.AddHostedService<NotificationDispatcher>();
 
         return services;
     }

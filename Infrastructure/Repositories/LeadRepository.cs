@@ -16,25 +16,4 @@ public sealed class LeadRepository(AppDbContext dbContext) : ILeadRepository
         await dbContext.SaveChangesAsync(cancellationToken);
         return lead;
     }
-
-    public async Task<IReadOnlyCollection<Lead>> GetAllAsync(CancellationToken cancellationToken = default) =>
-        await dbContext.Leads.AsNoTracking().OrderByDescending(x => x.CreatedAt).ToArrayAsync(cancellationToken);
-
-    public async Task<IReadOnlyCollection<Lead>> GetForPartnerAsync(
-        Guid partnerId,
-        CancellationToken cancellationToken = default) =>
-        await dbContext.Leads
-            .AsNoTracking()
-            .Where(lead => dbContext.Centers.Any(center => center.Id == lead.CenterId && center.OwnerId == partnerId))
-            .OrderByDescending(x => x.CreatedAt)
-            .ToArrayAsync(cancellationToken);
-
-    public async Task<IReadOnlyCollection<Lead>> GetForParentAsync(
-        Guid parentId,
-        CancellationToken cancellationToken = default) =>
-        await dbContext.Leads
-            .AsNoTracking()
-            .Where(lead => lead.ParentId == parentId)
-            .OrderByDescending(x => x.CreatedAt)
-            .ToArrayAsync(cancellationToken);
 }

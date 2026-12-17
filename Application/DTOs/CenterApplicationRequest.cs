@@ -8,5 +8,6 @@ public sealed record CenterApplicationRequest(
     string? Address,
     string? Landmark,
     string? Age,
+    string? Phone = null,
     double? Lat = null,
     double? Lng = null);

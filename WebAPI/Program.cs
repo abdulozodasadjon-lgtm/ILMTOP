@@ -2,21 +2,18 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
-using ILMTOP.Application.DTOs;
 using ILMTOP.Application.Interfaces;
-using ILMTOP.Application.Services;
 using ILMTOP.Domain.Entities;
-using ILMTOP.Domain.Filters;
 using ILMTOP.Infrastructure;
 using ILMTOP.Infrastructure.Persistence;
-using ILMTOP.Infrastructure.Security;
+using ILMTOP.Infrastructure.Services;
+using ILMTOP.WebAPI.Endpoints;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
-
-const string AuthCookieName = "ilm_access_token";
 
 var builder = WebApplication.CreateBuilder(args);
 var isDevelopment = builder.Environment.IsDevelopment();
@@ -74,6 +71,10 @@ builder.Services.AddRateLimiter(options =>
         }));
 });
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddSingleton(new AuthCookieSettings(Secure: !isDevelopment, LifetimeMinutes: accessTokenMinutes));
+var uploadsPath = Path.GetFullPath(builder.Configuration["Uploads:Path"] ?? Path.Combine(builder.Environment.ContentRootPath, "uploads"));
+Directory.CreateDirectory(uploadsPath);
+builder.Services.AddSingleton(new UploadOptions { RootPath = uploadsPath });
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -97,7 +98,7 @@ builder.Services
             OnMessageReceived = context =>
             {
                 if (string.IsNullOrEmpty(context.Token))
-                    context.Token = context.Request.Cookies[AuthCookieName];
+                    context.Token = context.Request.Cookies[AuthCookieSettings.Name];
                 return Task.CompletedTask;
             },
             OnTokenValidated = async context =>
@@ -130,11 +131,12 @@ builder.Services
                 // Скользящая сессия: если до истечения токена осталось меньше половины срока,
                 // выдаём новый, чтобы активного пользователя не выкидывало из кабинета.
                 if (context.SecurityToken is { } token &&
-                    context.Request.Cookies.ContainsKey(AuthCookieName) &&
+                    context.Request.Cookies.ContainsKey(AuthCookieSettings.Name) &&
                     token.ValidTo - DateTime.UtcNow < TimeSpan.FromMinutes(accessTokenMinutes / 2.0))
                 {
                     var authService = context.HttpContext.RequestServices.GetRequiredService<IAuthService>();
-                    SetAuthCookie(context.HttpContext, authService.CreateAccessToken(account), isDevelopment, accessTokenMinutes);
+                    var cookie = context.HttpContext.RequestServices.GetRequiredService<AuthCookieSettings>();
+                    cookie.Append(context.HttpContext, authService.CreateAccessToken(account));
                 }
             }
         };
@@ -186,6 +188,13 @@ app.Use(async (context, next) =>
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
+// Загруженные фото центров лежат вне wwwroot, чтобы их можно было вынести на отдельный диск/volume.
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(uploadsPath),
+    RequestPath = "/uploads",
+    OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "public, max-age=604800"
+});
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
@@ -213,260 +222,13 @@ await using (var scope = app.Services.CreateAsyncScope())
     }
 }
 
-app.MapGet("/api/health", async (AppDbContext dbContext, CancellationToken cancellationToken) =>
-{
-    var connected = await dbContext.Database.CanConnectAsync(cancellationToken);
-    return connected
-        ? Results.Ok(new { status = "healthy", database = "connected" })
-        : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
-});
-
-app.MapGet("/api/categories", async (CatalogService service, CancellationToken cancellationToken) =>
-{
-    var categories = await service.GetCategoriesAsync(cancellationToken);
-    return Results.Ok(categories.Select(x => new
-    {
-        id = x.Id,
-        name = x.NameRu,
-        nameTj = x.NameTj,
-        icon = x.Icon,
-        count = x.Count,
-        slug = x.Slug
-    }));
-});
-
-app.MapGet("/api/centers", async (
-    string? category,
-    string? district,
-    int? age,
-    CatalogService service,
-    CancellationToken cancellationToken) =>
-{
-    var centers = await service.SearchAsync(new CenterFilter(category, district, age), cancellationToken);
-    return Results.Ok(centers.Select(x => new
-    {
-        id = x.Id,
-        name = x.Name,
-        district = x.District,
-        landmark = x.Landmark,
-        address = x.Address,
-        rating = x.Rating,
-        reviews = x.Reviews,
-        minPrice = x.MinPrice,
-        discount = x.Discount,
-        freeTrial = x.FreeTrial,
-        verified = x.Verified,
-        category = x.Category,
-        age = x.Age,
-        image = x.Image,
-        lat = x.Lat,
-        lng = x.Lng
-    }));
-});
-
-app.MapPost("/api/leads", async (
-    LeadRequest request,
-    LeadService service,
-    ClaimsPrincipal user,
-    AppDbContext dbContext,
-    CancellationToken cancellationToken) =>
-{
-    if (!Guid.TryParse(user.FindFirstValue(JwtRegisteredClaimNames.Sub), out var userId))
-        return Results.Unauthorized();
-    var account = await dbContext.Users.SingleOrDefaultAsync(
-        candidate => candidate.Id == userId && candidate.IsActive,
-        cancellationToken);
-    if (account is null)
-        return Results.Unauthorized();
-
-    AppUser? parent;
-    if (account.Role == UserRole.Parent)
-        parent = account;
-    else if (account.Role == UserRole.Student && account.ParentId.HasValue)
-        parent = await dbContext.Users.SingleOrDefaultAsync(
-            candidate => candidate.Id == account.ParentId.Value &&
-                         candidate.Role == UserRole.Parent &&
-                         candidate.IsActive,
-            cancellationToken);
-    else
-        parent = null;
-
-    if (parent is null)
-        return Results.Json(new
-        {
-            message = account.Role == UserRole.Student
-                ? "Сначала отправьте запрос родителю и дождитесь подтверждения."
-                : "Записаться могут только родители и ученики, связанные с родителем."
-        }, statusCode: StatusCodes.Status403Forbidden);
-
-    try
-    {
-        var leadRequest = request with { ParentName = parent.FullName, Phone = parent.Phone };
-        var response = await service.CreateAsync(leadRequest, parent.Id, cancellationToken);
-        return Results.Ok(response);
-    }
-    catch (ArgumentException exception)
-    {
-        return Results.BadRequest(new { message = exception.Message });
-    }
-    catch (InvalidOperationException exception)
-    {
-        return Results.Conflict(new { message = exception.Message });
-    }
-}).RequireAuthorization(policy => policy.RequireRole("Parent", "Student"))
-  .RequireRateLimiting("writes");
-
-app.MapPost("/api/auth/register", async (
-    RegisterRequest request,
-    IAuthService authService,
-    HttpContext context,
-    CancellationToken cancellationToken) =>
-{
-    try
-    {
-        var result = await authService.RegisterAsync(request, cancellationToken);
-        SetAuthCookie(context, result.AccessToken, isDevelopment, accessTokenMinutes);
-        return Results.Ok(new { result.Id, result.FullName, result.Phone, result.Role });
-    }
-    catch (ArgumentException exception)
-    {
-        return Results.BadRequest(new { message = exception.Message });
-    }
-    catch (InvalidOperationException exception)
-    {
-        return Results.Conflict(new { message = exception.Message });
-    }
-}).RequireRateLimiting("auth");
-
-app.MapPost("/api/auth/login", async (
-    LoginRequest request,
-    IAuthService authService,
-    HttpContext context,
-    CancellationToken cancellationToken) =>
-{
-    try
-    {
-        var result = await authService.LoginAsync(request, cancellationToken);
-        SetAuthCookie(context, result.AccessToken, isDevelopment, accessTokenMinutes);
-        return Results.Ok(new { result.Id, result.FullName, result.Phone, result.Role });
-    }
-    catch (ArgumentException exception)
-    {
-        return Results.BadRequest(new { message = exception.Message });
-    }
-    catch (UnauthorizedAccessException)
-    {
-        return Results.Json(new { message = "Неверный номер телефона или пароль" }, statusCode: StatusCodes.Status401Unauthorized);
-    }
-}).RequireRateLimiting("auth");
-
-app.MapPost("/api/auth/logout", (HttpContext context) =>
-{
-    context.Response.Cookies.Delete(AuthCookieName, new CookieOptions { Path = "/" });
-    return Results.NoContent();
-});
-
-app.MapGet("/api/auth/me", async (ClaimsPrincipal user, AppDbContext dbContext, CancellationToken cancellationToken) =>
-{
-    // Имя, телефон и роль читаем из БД: в токене они могут быть устаревшими.
-    if (!Guid.TryParse(user.FindFirstValue(JwtRegisteredClaimNames.Sub), out var userId))
-        return Results.Unauthorized();
-    var account = await dbContext.Users.AsNoTracking()
-        .Where(candidate => candidate.Id == userId && candidate.IsActive)
-        .Select(candidate => new { id = candidate.Id, fullName = candidate.FullName, phone = candidate.Phone, role = candidate.Role.ToString() })
-        .SingleOrDefaultAsync(cancellationToken);
-    return account is null ? Results.Unauthorized() : Results.Ok(account);
-}).RequireAuthorization();
-
-app.MapGet("/api/parent/leads", async (
-    ClaimsPrincipal user,
-    ILeadRepository leads,
-    CancellationToken cancellationToken) =>
-{
-    if (!Guid.TryParse(user.FindFirstValue(JwtRegisteredClaimNames.Sub), out var parentId))
-        return Results.Unauthorized();
-
-    return Results.Ok(await leads.GetForParentAsync(parentId, cancellationToken));
-}).RequireAuthorization(policy => policy.RequireRole("Parent"));
-
-app.MapGet("/api/partner/leads", async (
-    ClaimsPrincipal user,
-    ILeadRepository leads,
-    CancellationToken cancellationToken) =>
-{
-    if (!Guid.TryParse(user.FindFirstValue(JwtRegisteredClaimNames.Sub), out var partnerId))
-        return Results.Unauthorized();
-
-    return Results.Ok(await leads.GetForPartnerAsync(partnerId, cancellationToken));
-}).RequireAuthorization(policy => policy.RequireRole("Partner"));
-
-app.MapGet("/api/admin/leads", async (ILeadRepository leads, CancellationToken cancellationToken) =>
-    Results.Ok(await leads.GetAllAsync(cancellationToken)))
-    .RequireAuthorization(policy => policy.RequireRole("SuperAdmin"));
-
-app.MapPost("/api/admin/partners", async (
-    PartnerCreateRequest request,
-    IAuthService authService,
-    CancellationToken cancellationToken) =>
-{
-    try
-    {
-        var partner = await authService.CreatePartnerAsync(request, cancellationToken);
-        return Results.Created($"/api/admin/partners/{partner.Id}", new
-        {
-            partner.Id,
-            partner.FullName,
-            partner.Phone,
-            role = partner.Role.ToString()
-        });
-    }
-    catch (ArgumentException exception)
-    {
-        return Results.BadRequest(new { message = exception.Message });
-    }
-    catch (InvalidOperationException exception)
-    {
-        return Results.Conflict(new { message = exception.Message });
-    }
-}).RequireAuthorization(policy => policy.RequireRole("SuperAdmin"));
-
-app.MapPut("/api/admin/centers/{centerId}/owner", async (
-    string centerId,
-    AssignCenterOwnerRequest request,
-    AdminService adminService,
-    CancellationToken cancellationToken) =>
-{
-    try
-    {
-        await adminService.AssignCenterOwnerAsync(centerId, request.PartnerId, cancellationToken);
-        return Results.NoContent();
-    }
-    catch (ArgumentException exception)
-    {
-        return Results.BadRequest(new { message = exception.Message });
-    }
-    catch (KeyNotFoundException exception)
-    {
-        return Results.NotFound(new { message = exception.Message });
-    }
-}).RequireAuthorization(policy => policy.RequireRole("SuperAdmin"));
-
-app.MapRoleManagementEndpoints();
+app.MapCatalogEndpoints();
+app.MapAuthEndpoints();
+app.MapLeadEndpoints();
 app.MapCenterPortalEndpoints();
 app.MapAccountRequestEndpoints();
+app.MapUserAdministrationEndpoints();
 
 app.Run();
-
-static void SetAuthCookie(HttpContext context, string token, bool isDevelopment, int lifetimeMinutes)
-{
-    context.Response.Cookies.Append(AuthCookieName, token, new CookieOptions
-    {
-        HttpOnly = true,
-        Secure = !isDevelopment,
-        SameSite = SameSiteMode.Lax,
-        Path = "/",
-        MaxAge = TimeSpan.FromMinutes(lifetimeMinutes)
-    });
-}
 
 public partial class Program;
