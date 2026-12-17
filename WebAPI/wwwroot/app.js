@@ -16,6 +16,12 @@ document.addEventListener("error", event => {
   container.classList.add("image-unavailable");
 }, true);
 
+function escapeHtml(value) {
+  return String(value == null ? "" : value).replace(/[&<>"']/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+  })[character]);
+}
+
 async function fetchJson(url) {
   const response = await fetch(url);
   if (!response.ok) throw new Error("Ошибка загрузки");
@@ -38,13 +44,13 @@ function iconForCategory(name) {
 function renderCategories() {
   const grid = document.getElementById("categories-grid");
   grid.innerHTML = state.categories.map(category => `
-    <button class="category-card" data-category="${category.name}">
-      <span class="category-icon"><span class="material-symbols-rounded">${category.icon}</span></span>
-      <span><strong>${category.name}</strong><small>${category.count} центров</small></span>
+    <button class="category-card" data-category="${escapeHtml(category.name)}">
+      <span class="category-icon"><span class="material-symbols-rounded">${escapeHtml(category.icon)}</span></span>
+      <span><strong>${escapeHtml(category.name)}</strong><small>${escapeHtml(category.count)} центров</small></span>
     </button>
   `).join("");
   document.getElementById("category-list").innerHTML =
-    state.categories.map(category => `<option value="${window.ilmPreferences.translate(category.name)}">`).join("");
+    state.categories.map(category => `<option value="${escapeHtml(window.ilmPreferences.translate(category.name))}">`).join("");
 }
 
 function renderCollections() {
@@ -71,27 +77,27 @@ function renderCenters(centers = state.centers) {
   grid.innerHTML = centers.map(center => `
     <article class="center-card">
       <div class="card-image ${center.image ? "" : "image-unavailable"}">
-        ${center.image ? `<img src="${center.image}" alt="${center.name}" loading="lazy">` : ""}
+        ${center.image ? `<img src="${escapeHtml(center.image)}" alt="${escapeHtml(center.name)}" loading="lazy">` : ""}
         <span class="image-fallback" role="img" aria-label="Фото центра недоступно"><span class="material-symbols-rounded">school</span></span>
-        <button class="favorite-button ${state.favorites.has(center.id) ? "active" : ""}" data-favorite="${center.id}" aria-label="В избранное">
+        <button class="favorite-button ${state.favorites.has(center.id) ? "active" : ""}" data-favorite="${escapeHtml(center.id)}" aria-label="В избранное">
           <span class="material-symbols-rounded">favorite</span>
         </button>
         <div class="badges">
           ${center.freeTrial ? `<span class="badge">Пробный урок 0 с.</span>` : ""}
-          ${center.discount ? `<span class="badge white">−${center.discount}%</span>` : ""}
+          ${center.discount ? `<span class="badge white">−${escapeHtml(center.discount)}%</span>` : ""}
         </div>
       </div>
       <div class="card-body">
         <div class="card-title-row">
-          <h3>${center.name}</h3>
+          <h3>${escapeHtml(center.name)}</h3>
           ${center.verified ? `<span class="verified" title="Проверенный центр"><span class="material-symbols-rounded">verified</span></span>` : ""}
         </div>
-        <div class="rating"><span class="material-symbols-rounded">star</span><strong>${center.rating}</strong><span>(${center.reviews} отзывов)</span></div>
-        <p class="address"><span class="material-symbols-rounded">location_on</span>${center.district}, ${center.landmark}</p>
-        <div class="course-line"><span>${center.category} · ${center.age}</span><strong>от ${center.minPrice} с.</strong></div>
+        <div class="rating"><span class="material-symbols-rounded">star</span><strong>${escapeHtml(center.rating)}</strong><span>(${escapeHtml(center.reviews)} отзывов)</span></div>
+        <p class="address"><span class="material-symbols-rounded">location_on</span>${escapeHtml([center.district, center.landmark].filter(Boolean).join(", "))}</p>
+        <div class="course-line"><span>${escapeHtml(center.category)} · ${escapeHtml(center.age)}</span><strong>от ${escapeHtml(center.minPrice)} с.</strong></div>
         <div class="card-actions">
-          <button class="primary-card-button" data-lead="${center.id}">Записаться</button>
-          <button class="secondary-card-button" data-center="${center.id}">Подробнее</button>
+          <button class="primary-card-button" data-lead="${escapeHtml(center.id)}">Записаться</button>
+          <button class="secondary-card-button" data-center="${escapeHtml(center.id)}">Подробнее</button>
         </div>
       </div>
     </article>
@@ -112,6 +118,11 @@ async function loadData() {
     ]);
   } catch (error) {
     console.error(error);
+    renderCategories();
+    renderCollections();
+    document.getElementById("centers-grid").innerHTML =
+      `<p class="error-state" style="grid-column:1/-1">Не удалось загрузить центры. Проверьте подключение и обновите страницу.</p>`;
+    return;
   }
   renderCategories();
   renderCollections();
@@ -384,16 +395,16 @@ document.getElementById("lead-form").addEventListener("submit", async event => {
         phone: document.getElementById("lead-phone").value,
         comment: document.getElementById("lead-comment").value
       })
-    }).then(response => {
-      if (!response.ok) throw new Error("Проверьте данные");
-      return response.json();
+    }).then(async response => {
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(body?.message || "Не удалось отправить заявку. Проверьте данные.");
+      return body;
     });
     document.getElementById("lead-form-view").hidden = true;
     document.getElementById("lead-success-view").hidden = false;
     document.getElementById("promo-code").textContent = result.promoCode;
-    const phone = "992900000000";
-    const text = encodeURIComponent(`Здравствуйте! Я записался(ась) через платформу на пробный урок. Мой промокод: ${result.promoCode}`);
-    document.getElementById("whatsapp-link").href = `https://wa.me/${phone}?text=${text}`;
+    // У центров пока нет контактного номера в базе: раньше кнопка вела на несуществующий номер.
+    document.getElementById("whatsapp-link").hidden = true;
   } catch (error) {
     alert(error.message);
   } finally {
@@ -403,9 +414,14 @@ document.getElementById("lead-form").addEventListener("submit", async event => {
 });
 
 document.getElementById("copy-code").addEventListener("click", async event => {
+  const button = event.currentTarget;
   const code = document.getElementById("promo-code").textContent;
-  await navigator.clipboard.writeText(code);
-  event.currentTarget.innerHTML = `<span class="material-symbols-rounded">check</span> Скопировано`;
+  try {
+    await navigator.clipboard.writeText(code);
+    button.innerHTML = `<span class="material-symbols-rounded">check</span> Скопировано`;
+  } catch (error) {
+    button.textContent = "Скопируйте код вручную";
+  }
 });
 
 loadData();

@@ -15,5 +15,6 @@ public interface IAuthService
     Task AssignStudentParentAsync(Guid studentId, Guid? parentId, CancellationToken cancellationToken = default);
     Task SetUserActiveAsync(Guid userId, bool isActive, CancellationToken cancellationToken = default);
     Task EnsureBootstrapAdminAsync(string fullName, string phone, string password, UserRole role, CancellationToken cancellationToken = default);
+    string CreateAccessToken(AppUser user);
     Task EnsureAdminAsync(string fullName, string phone, string password, CancellationToken cancellationToken = default);
 }

@@ -219,7 +219,9 @@ public sealed class AuthService(IUserRepository users, JwtSettings settings, App
         var existing = await users.FindByPhoneAsync(normalizedPhone, cancellationToken);
         if (existing is not null)
         {
-            if (existing.Role != role)
+            // Повышаем существующий аккаунт только если он действительно принадлежит владельцу конфигурации:
+            // иначе любой, кто заранее зарегистрировал этот номер, получил бы роль администратора.
+            if (existing.Role != role && PasswordHasher.Verify(password, existing.PasswordHash))
             {
                 existing.ChangeRole(role);
                 await users.SaveChangesAsync(cancellationToken);
@@ -275,6 +277,8 @@ public sealed class AuthService(IUserRepository users, JwtSettings settings, App
         if (parent is null || parent.Role != UserRole.Parent || !parent.IsActive)
             throw new ArgumentException("Указанный пользователь не является активным родителем");
     }
+
+    public string CreateAccessToken(AppUser user) => CreateResponse(user).AccessToken;
 
     private AuthResponse CreateResponse(AppUser user)
     {

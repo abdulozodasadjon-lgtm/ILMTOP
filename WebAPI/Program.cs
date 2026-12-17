@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using System.Threading.RateLimiting;
 using ILMTOP.Application.DTOs;
 using ILMTOP.Application.Interfaces;
 using ILMTOP.Application.Services;
@@ -10,15 +11,66 @@ using ILMTOP.Infrastructure;
 using ILMTOP.Infrastructure.Persistence;
 using ILMTOP.Infrastructure.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
+const string AuthCookieName = "ilm_access_token";
+
 var builder = WebApplication.CreateBuilder(args);
+var isDevelopment = builder.Environment.IsDevelopment();
+var accessTokenMinutes = int.TryParse(builder.Configuration["Jwt:AccessTokenMinutes"], out var configuredMinutes) && configuredMinutes > 0
+    ? configuredMinutes
+    : 60;
 var jwtKey = builder.Configuration["Jwt:Key"] ?? string.Empty;
 if (Encoding.UTF8.GetByteCount(jwtKey) < 32)
     throw new InvalidOperationException("Set Jwt:Key to a secret containing at least 32 bytes.");
 
+if (!builder.Environment.IsDevelopment())
+{
+    // Значения из README/appsettings общеизвестны: в production с ними запускаться нельзя.
+    string[] knownDevelopmentSecrets =
+    [
+        "local-development-only-signing-key-change-this-2026",
+        "replace-this-local-development-key-with-a-random-value",
+        "ChangeMe-Admin-2026"
+    ];
+    if (knownDevelopmentSecrets.Contains(jwtKey) ||
+        knownDevelopmentSecrets.Contains(builder.Configuration["SeedAdmin:Password"]))
+        throw new InvalidOperationException(
+            "Jwt:Key и SeedAdmin:Password содержат значения для разработки. Задайте собственные секреты.");
+}
+
 builder.Services.AddOpenApi();
+builder.Services.AddProblemDetails();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.ContentType = "application/json";
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new { message = "Слишком много попыток. Подождите минуту и попробуйте снова." },
+            cancellationToken);
+    };
+    options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        }));
+    options.AddPolicy("writes", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 30,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        }));
+});
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -43,7 +95,7 @@ builder.Services
             OnMessageReceived = context =>
             {
                 if (string.IsNullOrEmpty(context.Token))
-                    context.Token = context.Request.Cookies["ilm_access_token"];
+                    context.Token = context.Request.Cookies[AuthCookieName];
                 return Task.CompletedTask;
             },
             OnTokenValidated = async context =>
@@ -72,6 +124,16 @@ builder.Services
                 foreach (var roleClaim in identity.FindAll("role").ToArray())
                     identity.RemoveClaim(roleClaim);
                 identity.AddClaim(new Claim("role", account.Role.ToString()));
+
+                // Скользящая сессия: если до истечения токена осталось меньше половины срока,
+                // выдаём новый, чтобы активного пользователя не выкидывало из кабинета.
+                if (context.SecurityToken is { } token &&
+                    context.Request.Cookies.ContainsKey(AuthCookieName) &&
+                    token.ValidTo - DateTime.UtcNow < TimeSpan.FromMinutes(accessTokenMinutes / 2.0))
+                {
+                    var authService = context.HttpContext.RequestServices.GetRequiredService<IAuthService>();
+                    SetAuthCookie(context.HttpContext, authService.CreateAccessToken(account), isDevelopment, accessTokenMinutes);
+                }
             }
         };
     });
@@ -79,13 +141,52 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
+app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
+{
+    var exception = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+    var (status, message) = exception switch
+    {
+        BadHttpRequestException => (StatusCodes.Status400BadRequest, "Некорректный запрос"),
+        DbUpdateConcurrencyException => (StatusCodes.Status409Conflict, "Данные уже изменились. Обновите страницу."),
+        DbUpdateException => (StatusCodes.Status409Conflict, "Не удалось сохранить данные: возможно, запись уже существует."),
+        OperationCanceledException => (499, "Запрос отменён"),
+        _ => (StatusCodes.Status500InternalServerError, "Внутренняя ошибка сервера. Попробуйте позже.")
+    };
+    if (status == StatusCodes.Status500InternalServerError)
+        context.RequestServices.GetRequiredService<ILogger<Program>>()
+            .LogError(exception, "Unhandled exception for {Method} {Path}", context.Request.Method, context.Request.Path);
+    context.Response.StatusCode = status;
+    await context.Response.WriteAsJsonAsync(new { message });
+}));
+
 if (app.Environment.IsDevelopment())
     app.MapOpenApi();
+else
+    app.UseHsts();
+
+app.Use(async (context, next) =>
+{
+    var headers = context.Response.Headers;
+    headers["X-Content-Type-Options"] = "nosniff";
+    headers["X-Frame-Options"] = "DENY";
+    headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(self)";
+    headers["Content-Security-Policy"] =
+        "default-src 'self'; " +
+        "script-src 'self' https://unpkg.com; " +
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; " +
+        "font-src 'self' https://fonts.gstatic.com; " +
+        "img-src 'self' data: blob: https:; " +
+        "connect-src 'self'; " +
+        "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+    await next();
+});
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
@@ -206,7 +307,12 @@ app.MapPost("/api/leads", async (
     {
         return Results.BadRequest(new { message = exception.Message });
     }
-}).RequireAuthorization(policy => policy.RequireRole("Parent", "Student"));
+    catch (InvalidOperationException exception)
+    {
+        return Results.Conflict(new { message = exception.Message });
+    }
+}).RequireAuthorization(policy => policy.RequireRole("Parent", "Student"))
+  .RequireRateLimiting("writes");
 
 app.MapPost("/api/auth/register", async (
     RegisterRequest request,
@@ -217,7 +323,7 @@ app.MapPost("/api/auth/register", async (
     try
     {
         var result = await authService.RegisterAsync(request, cancellationToken);
-        SetAuthCookie(context, result.AccessToken, app.Environment.IsDevelopment());
+        SetAuthCookie(context, result.AccessToken, isDevelopment, accessTokenMinutes);
         return Results.Ok(new { result.Id, result.FullName, result.Phone, result.Role });
     }
     catch (ArgumentException exception)
@@ -228,7 +334,7 @@ app.MapPost("/api/auth/register", async (
     {
         return Results.Conflict(new { message = exception.Message });
     }
-});
+}).RequireRateLimiting("auth");
 
 app.MapPost("/api/auth/login", async (
     LoginRequest request,
@@ -239,7 +345,7 @@ app.MapPost("/api/auth/login", async (
     try
     {
         var result = await authService.LoginAsync(request, cancellationToken);
-        SetAuthCookie(context, result.AccessToken, app.Environment.IsDevelopment());
+        SetAuthCookie(context, result.AccessToken, isDevelopment, accessTokenMinutes);
         return Results.Ok(new { result.Id, result.FullName, result.Phone, result.Role });
     }
     catch (ArgumentException exception)
@@ -250,24 +356,24 @@ app.MapPost("/api/auth/login", async (
     {
         return Results.Json(new { message = "Неверный номер телефона или пароль" }, statusCode: StatusCodes.Status401Unauthorized);
     }
-});
+}).RequireRateLimiting("auth");
 
 app.MapPost("/api/auth/logout", (HttpContext context) =>
 {
-    context.Response.Cookies.Delete("ilm_access_token", new CookieOptions { Path = "/" });
+    context.Response.Cookies.Delete(AuthCookieName, new CookieOptions { Path = "/" });
     return Results.NoContent();
 });
 
-app.MapGet("/api/auth/me", (ClaimsPrincipal user) =>
+app.MapGet("/api/auth/me", async (ClaimsPrincipal user, AppDbContext dbContext, CancellationToken cancellationToken) =>
 {
-    var id = user.FindFirstValue(JwtRegisteredClaimNames.Sub);
-    return Results.Ok(new
-    {
-        id,
-        fullName = user.FindFirstValue(JwtRegisteredClaimNames.Name),
-        phone = user.FindFirstValue(JwtRegisteredClaimNames.PhoneNumber),
-        role = user.FindFirstValue("role")
-    });
+    // Имя, телефон и роль читаем из БД: в токене они могут быть устаревшими.
+    if (!Guid.TryParse(user.FindFirstValue(JwtRegisteredClaimNames.Sub), out var userId))
+        return Results.Unauthorized();
+    var account = await dbContext.Users.AsNoTracking()
+        .Where(candidate => candidate.Id == userId && candidate.IsActive)
+        .Select(candidate => new { id = candidate.Id, fullName = candidate.FullName, phone = candidate.Phone, role = candidate.Role.ToString() })
+        .SingleOrDefaultAsync(cancellationToken);
+    return account is null ? Results.Unauthorized() : Results.Ok(account);
 }).RequireAuthorization();
 
 app.MapGet("/api/parent/leads", async (
@@ -349,14 +455,14 @@ app.MapAccountRequestEndpoints();
 
 app.Run();
 
-static void SetAuthCookie(HttpContext context, string token, bool isDevelopment)
+static void SetAuthCookie(HttpContext context, string token, bool isDevelopment, int lifetimeMinutes)
 {
-    context.Response.Cookies.Append("ilm_access_token", token, new CookieOptions
+    context.Response.Cookies.Append(AuthCookieName, token, new CookieOptions
     {
         HttpOnly = true,
         Secure = !isDevelopment,
         SameSite = SameSiteMode.Lax,
         Path = "/",
-        MaxAge = TimeSpan.FromHours(1)
+        MaxAge = TimeSpan.FromMinutes(lifetimeMinutes)
     });
 }

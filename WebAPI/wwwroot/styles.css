@@ -170,7 +170,7 @@ select.select-shell { appearance: none; background-image: linear-gradient(45deg,
 .auth-tabs button { height: 38px; border: 0; border-radius: 7px; color: #76827a; background: transparent; font-size: 13px; font-weight: 800; }
 .auth-tabs button.active { background: white; color: var(--green-dark); box-shadow: 0 2px 6px rgba(27,54,38,.08); }
 .auth-message { margin: 0; color: #b14636; font-size: 12px; }
-#auth-name-field[hidden], .auth-message[hidden] { display: none; }
+[hidden] { display: none !important; }
 .modal form { display: grid; gap: 13px; }
 .modal label { display: grid; gap: 7px; color: #536159; font-size: 12px; font-weight: 800; }
 .modal label small { color: #98a29d; font-weight: 500; }

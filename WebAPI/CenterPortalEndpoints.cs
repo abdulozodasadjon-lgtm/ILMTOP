@@ -53,16 +53,20 @@ public static class CenterPortalEndpoints
                 var validationError = ValidateCenterApplication(request);
                 if (validationError is not null)
                     return Results.BadRequest(new { message = validationError });
-                if (!await db.Categories.AnyAsync(
-                        category => category.NameRu == request.Category || category.Slug == request.Category,
-                        cancellationToken))
+                var requestedCategory = request.Category!.Trim();
+                var categoryName = await db.Categories
+                    .Where(category => category.NameRu == requestedCategory || category.Slug == requestedCategory)
+                    .Select(category => category.NameRu)
+                    .SingleOrDefaultAsync(cancellationToken);
+                if (categoryName is null)
                     return Results.BadRequest(new { message = "Выберите категорию из каталога" });
 
                 application = new CenterApplication
                 {
                     ApplicantId = applicantId,
                     ProposedName = request.Name!.Trim(),
-                    ProposedCategory = request.Category!.Trim(),
+                    // Храним каноническое название категории, чтобы центр находился фильтром каталога.
+                    ProposedCategory = categoryName,
                     ProposedDistrict = request.District!.Trim(),
                     ProposedAddress = request.Address!.Trim(),
                     ProposedLandmark = string.IsNullOrWhiteSpace(request.Landmark) ? null : request.Landmark.Trim(),
@@ -190,6 +194,7 @@ public static class CenterPortalEndpoints
                 }
                 else
                 {
+                    var (ageMin, ageMax) = AgeRange.Parse(application.ProposedAge);
                     center = new EducationCenter
                     {
                         Id = Guid.NewGuid().ToString("N"),
@@ -198,9 +203,9 @@ public static class CenterPortalEndpoints
                         District = application.ProposedDistrict!,
                         Address = application.ProposedAddress!,
                         Landmark = application.ProposedLandmark ?? string.Empty,
-                        Age = application.ProposedAge ?? string.Empty,
-                        AgeMin = 0,
-                        AgeMax = 100,
+                        Age = application.ProposedAge ?? $"{ageMin}–{ageMax} лет",
+                        AgeMin = ageMin,
+                        AgeMax = ageMax,
                         Image = string.Empty,
                         Lat = application.ProposedLat,
                         Lng = application.ProposedLng,
