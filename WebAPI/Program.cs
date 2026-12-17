@@ -44,6 +44,8 @@ if (!builder.Environment.IsDevelopment())
 
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
+var authPermitLimit = builder.Configuration.GetValue("RateLimiting:AuthPermitLimit", 10);
+var writePermitLimit = builder.Configuration.GetValue("RateLimiting:WritePermitLimit", 30);
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -58,7 +60,7 @@ builder.Services.AddRateLimiter(options =>
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = 10,
+            PermitLimit = authPermitLimit,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
         }));
@@ -66,7 +68,7 @@ builder.Services.AddRateLimiter(options =>
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = 30,
+            PermitLimit = writePermitLimit,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
         }));
@@ -466,3 +468,5 @@ static void SetAuthCookie(HttpContext context, string token, bool isDevelopment,
         MaxAge = TimeSpan.FromMinutes(lifetimeMinutes)
     });
 }
+
+public partial class Program;
