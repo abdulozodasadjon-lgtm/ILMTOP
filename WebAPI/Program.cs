@@ -203,7 +203,17 @@ app.Use(async (context, next) =>
 });
 
 app.UseDefaultFiles();
-app.UseStaticFiles();
+// HTML, CSS и JS браузер должен перепроверять при каждом открытии (ETag), иначе после обновления
+// кода у пользователя остаётся старая вёрстка из кэша.
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = context =>
+    {
+        var extension = Path.GetExtension(context.File.Name);
+        if (extension is ".html" or ".css" or ".js")
+            context.Context.Response.Headers.CacheControl = "no-cache";
+    }
+});
 // Загруженные фото центров лежат вне wwwroot, чтобы их можно было вынести на отдельный диск/volume.
 app.UseStaticFiles(new StaticFileOptions
 {

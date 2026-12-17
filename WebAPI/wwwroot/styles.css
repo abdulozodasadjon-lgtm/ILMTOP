@@ -875,3 +875,17 @@ html[data-color-scheme="dark"] .category-card:nth-child(3n) .category-icon { bac
 .business-button:hover { transform: translateY(-2px); box-shadow: 0 10px 22px rgba(0,0,0,.18); }
 .business-card .section-kicker { color: var(--lime); }
 .business-card .section-kicker::before { background: var(--lime); }
+
+/* Список пользователей: статус под именем, селекты и кнопки в своих колонках — ничего не перекрывается */
+.dashboard-user-row.user-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) auto; grid-template-areas: "name controls actions" "status controls actions"; align-items: center; row-gap: 6px; }
+.user-row .user-name { grid-area: name; align-self: end; }
+.user-row .user-status { grid-area: status; align-self: start; justify-self: start; }
+.user-row .user-controls { grid-area: controls; }
+.user-row .dashboard-actions { grid-area: actions; justify-self: end; justify-content: flex-end; }
+@media (max-width: 900px) {
+  .dashboard-user-row.user-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "name controls" "status controls" "actions actions"; }
+  .user-row .dashboard-actions { justify-self: start; }
+}
+@media (max-width: 560px) {
+  .dashboard-user-row.user-row { grid-template-columns: 1fr; grid-template-areas: "name" "status" "controls" "actions"; }
+}
