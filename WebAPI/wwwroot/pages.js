@@ -2,6 +2,12 @@ const pageName = document.body.dataset.page;
 const pageContent = document.getElementById("page-content");
 const favoriteKey = "ilm-favorites";
 
+function pluralCenters(n) {
+  const count = Number(n) || 0, mod10 = count % 10, mod100 = count % 100;
+  const word = mod10 === 1 && mod100 !== 11 ? "центр" : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? "центра" : "центров";
+  return `${count} ${word}`;
+}
+
 function escapeHtml(value) {
   return String(value == null ? "" : value).replace(/[&<>"']/g, character => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
@@ -188,7 +194,7 @@ function renderCategoryPage() {
       <div class="page-category-grid">${categories.map(category => `
         <a class="category-card" href="/catalog.html?category=${encodeURIComponent(category.name)}">
           <span class="category-icon">${icon(category.icon || "category")}</span>
-          <span><strong>${escapeHtml(category.name)}</strong><small>${escapeHtml(category.count || 0)} центров</small></span>
+          <span><strong>${escapeHtml(category.name)}</strong><small>${pluralCenters(category.count || 0)}</small></span>
           ${icon("arrow_forward")}
         </a>`).join("")}</div>
     </section>
@@ -221,7 +227,7 @@ function renderCatalogPage() {
       <button class="filter-button" type="submit">${icon("search")} Найти</button>
     </form>
     <section class="page-section catalog-results">
-      <div class="section-heading"><div><span class="section-kicker">ВЫБИРАЙТЕ СВОЁ</span><h2>Учебные центры</h2></div><span class="result-count" id="result-count">${centers.length} центров</span></div>
+      <div class="section-heading"><div><span class="section-kicker">ВЫБИРАЙТЕ СВОЁ</span><h2>Учебные центры</h2></div><span class="result-count" id="result-count">${pluralCenters(centers.length)}</span></div>
       <div id="catalog-grid">${renderCentersGrid(centers, "По вашему запросу ничего не найдено.")}</div>
     </section>`;
   document.getElementById("catalog-filters").addEventListener("submit", async event => {
@@ -240,7 +246,7 @@ function renderCatalogPage() {
       await loadCenters(query.toString());
       centers = sortCenters(centers, document.getElementById("catalog-sort").value);
       grid.innerHTML = renderCentersGrid(centers, "По вашему запросу ничего не найдено.");
-      document.getElementById("result-count").textContent = `${centers.length} центров`;
+      document.getElementById("result-count").textContent = pluralCenters(centers.length);
     } catch (error) {
       grid.innerHTML = `<p class="error-state">${escapeHtml(error.message)}. Обновите страницу и попробуйте снова.</p>`;
     }

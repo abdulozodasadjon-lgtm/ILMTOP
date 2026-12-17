@@ -395,7 +395,7 @@
     if (settings.language !== "tg") return value;
     if (dictionary[value]) return dictionary[value];
     if (categories[value]) return categories[value];
-    let match = value.match(/^(\d+) центров$/);
+    let match = value.match(/^(\d+) центр(?:а|ов)?$/);
     if (match) return `${match[1]} марказ`;
     match = value.match(/^\((\d+) отзывов?\)$/);
     if (match) return `(${match[1]} назар)`;

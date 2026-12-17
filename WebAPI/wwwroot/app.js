@@ -16,6 +16,12 @@ document.addEventListener("error", event => {
   container.classList.add("image-unavailable");
 }, true);
 
+function pluralCenters(n) {
+  const count = Number(n) || 0, mod10 = count % 10, mod100 = count % 100;
+  const word = mod10 === 1 && mod100 !== 11 ? "центр" : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? "центра" : "центров";
+  return `${count} ${word}`;
+}
+
 function escapeHtml(value) {
   return String(value == null ? "" : value).replace(/[&<>"']/g, character => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
@@ -46,7 +52,7 @@ function renderCategories() {
   grid.innerHTML = state.categories.map(category => `
     <button class="category-card" data-category="${escapeHtml(category.name)}">
       <span class="category-icon"><span class="material-symbols-rounded">${escapeHtml(category.icon)}</span></span>
-      <span><strong>${escapeHtml(category.name)}</strong><small>${escapeHtml(category.count)} центров</small></span>
+      <span><strong>${escapeHtml(category.name)}</strong><small>${pluralCenters(category.count || 0)}</small></span>
     </button>
   `).join("");
   document.getElementById("category-list").innerHTML =
