@@ -41,6 +41,40 @@
     }
   }
 
+  const genderNames = { Male: "Мужской", Female: "Женский" };
+
+  function todayIso() {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  }
+
+  function personalDetailsFrom(data) {
+    return { gender: data.get("gender") || null, birthDate: data.get("birthDate") || null };
+  }
+
+  function ageFrom(birthDate) {
+    if (!birthDate) return null;
+    const [year, month, day] = String(birthDate).split("-").map(Number);
+    const now = new Date();
+    let age = now.getFullYear() - year;
+    if (now.getMonth() + 1 < month || (now.getMonth() + 1 === month && now.getDate() < day)) age--;
+    return age;
+  }
+
+  function pluralYears(n) {
+    const mod10 = n % 10, mod100 = n % 100;
+    return `${n} ${mod10 === 1 && mod100 !== 11 ? "год" : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? "года" : "лет"}`;
+  }
+
+  // «Женский · 12 лет» для списков; пусто, если ничего не указано
+  function personalDetailsText(account) {
+    const parts = [];
+    if (genderNames[account.gender]) parts.push(genderNames[account.gender]);
+    const age = ageFrom(account.birthDate);
+    if (age !== null) parts.push(pluralYears(age));
+    return parts.join(" · ");
+  }
+
   async function api(url, options = {}) {
     const request = { ...options, credentials: "same-origin" };
     // Для FormData браузер сам ставит Content-Type с boundary.
@@ -190,6 +224,10 @@
             <label>Имя ученика<input name="fullName" required maxlength="120" autocomplete="name"></label>
             <label>Номер телефона ученика<input name="phone" required inputmode="tel" placeholder="+992XXXXXXXXX"></label>
             <label>Пароль для входа<input name="password" required type="password" minlength="8" maxlength="128" autocomplete="new-password"></label>
+            <div class="form-row-2">
+              <label>Пол<select name="gender"><option value="">Не указан</option><option value="Male">Мужской</option><option value="Female">Женский</option></select></label>
+              <label>Дата рождения<input name="birthDate" type="date" max="${todayIso()}"></label>
+            </div>
             <button class="submit-button" type="submit">Создать аккаунт ученика</button>
           </form>
         </section>
@@ -220,7 +258,7 @@
       const children = await api("/api/parent/children");
       list.innerHTML = children.length ? children.map(child => `
         <article class="dashboard-child">
-          <span><strong>${escapeHtml(child.fullName)}</strong><small>${escapeHtml(child.phone)}</small></span>
+          <span><strong>${escapeHtml(child.fullName)}</strong><small>${escapeHtml([child.phone, personalDetailsText(child)].filter(Boolean).join(" · "))}</small></span>
           <button class="dashboard-action primary" type="button" data-child-results="${escapeHtml(child.id)}">Результаты</button>
         </article>`).join("") : `<div class="dashboard-empty">Вы ещё не добавили детей.</div>`;
     } catch (error) {
@@ -357,6 +395,10 @@
         <label>Имя<input name="fullName" required maxlength="120"></label>
         <label>Номер телефона<input name="phone" required inputmode="tel" placeholder="+992XXXXXXXXX"></label>
         <label>Пароль<input name="password" required type="password" minlength="8" maxlength="128" autocomplete="new-password"></label>
+        <div class="form-row-2">
+              <label>Пол<select name="gender"><option value="">Не указан</option><option value="Male">Мужской</option><option value="Female">Женский</option></select></label>
+              <label>Дата рождения<input name="birthDate" type="date" max="${todayIso()}"></label>
+            </div>
         <label>Роль<select name="role">${roles.map(role => `<option value="${role}">${roleNames[role]}</option>`).join("")}</select></label>
         <label id="parent-select-wrap" ${roles[0] === "Student" ? "" : "hidden"}>Родитель ученика
           <select name="parentId"><option value="">Не назначен</option></select>
@@ -412,7 +454,7 @@
           </select>`
         : "";
       return `<article class="dashboard-user-row user-row">
-        <span class="user-name"><strong>${escapeHtml(account.fullName)}</strong><small>${escapeHtml(account.phone)}</small></span>
+        <span class="user-name"><strong>${escapeHtml(account.fullName)}</strong><small>${escapeHtml(account.phone)}</small>${personalDetailsText(account) ? `<small class="user-details">${escapeHtml(personalDetailsText(account))}</small>` : ""}</span>
         <span class="user-controls">${roleControl}${parentControl}</span>
         <span class="user-status ${account.isActive ? "active" : "blocked"}">${account.isActive ? "Активен" : "Заблокирован"}</span>
         <div class="dashboard-actions">
@@ -823,7 +865,8 @@
           body: JSON.stringify({
             fullName: data.get("fullName"),
             phone: data.get("phone"),
-            password: data.get("password")
+            password: data.get("password"),
+            ...personalDetailsFrom(data)
           })
         });
         form.reset();
@@ -838,7 +881,8 @@
             phone: data.get("phone"),
             password: data.get("password"),
             role,
-            parentId: role === "Student" ? data.get("parentId") || null : null
+            parentId: role === "Student" ? data.get("parentId") || null : null,
+            ...personalDetailsFrom(data)
           })
         });
         form.reset();

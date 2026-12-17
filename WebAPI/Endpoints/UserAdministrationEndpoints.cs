@@ -11,6 +11,12 @@ internal static class UserAdministrationEndpoints
 {
     public static void MapUserAdministrationEndpoints(this WebApplication app)
     {
+        // Свой профиль: имя, пол, дата рождения (любой вошедший пользователь)
+        app.MapPut("/api/account/profile", (UpdateProfileRequest request, ClaimsPrincipal user, HttpContext context, IUserAdministrationService users, CancellationToken ct) =>
+                user.ForUserAsync(context, userId => users.UpdateOwnProfileAsync(userId, request, ct)))
+            .RequireAuthorization()
+            .RequireRateLimiting("writes");
+
         // Родитель и ученик
         app.MapGet("/api/parent/children", (ClaimsPrincipal user, HttpContext context, IUserAdministrationService users, CancellationToken ct) =>
                 user.ForUserAsync(context, userId => users.GetChildrenAsync(userId, ct)))

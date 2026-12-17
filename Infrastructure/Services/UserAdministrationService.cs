@@ -75,7 +75,9 @@ public sealed class UserAdministrationService(AppDbContext db, IAuthService auth
                 user.ParentId,
                 parentName = db.Users.Where(parent => parent.Id == user.ParentId).Select(parent => parent.FullName).FirstOrDefault(),
                 user.IsActive,
-                user.CreatedAt
+                user.CreatedAt,
+                gender = user.Gender.ToString(),
+                user.BirthDate
             })
             .ToArrayAsync(cancellationToken);
         return ServiceResult.Ok(new PagedValue(users, total));
@@ -226,6 +228,33 @@ public sealed class UserAdministrationService(AppDbContext db, IAuthService auth
         role = user.Role.ToString(),
         user.ParentId,
         user.IsActive,
-        user.CreatedAt
+        user.CreatedAt,
+        gender = user.Gender.ToString(),
+        user.BirthDate
     };
+
+    public async Task<ServiceResult> UpdateOwnProfileAsync(Guid userId, UpdateProfileRequest request, CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return ServiceResult.BadRequest("Заполните профиль");
+        var user = await db.Users.SingleOrDefaultAsync(account => account.Id == userId && account.IsActive, cancellationToken);
+        if (user is null)
+            return ServiceResult.NotFound();
+        if (string.IsNullOrWhiteSpace(request.FullName) || request.FullName.Trim().Length > 120)
+            return ServiceResult.BadRequest("Укажите имя длиной не более 120 символов");
+        try
+        {
+            var gender = PersonalDetails.ParseGender(request.Gender);
+            var birthDate = PersonalDetails.ValidateBirthDate(request.BirthDate, DateOnly.FromDateTime(DateTime.UtcNow));
+            user.Rename(request.FullName);
+            user.SetPersonalDetails(gender, birthDate);
+        }
+        catch (ArgumentException error)
+        {
+            return ServiceResult.BadRequest(error.Message);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        return ServiceResult.Ok(ToUserSummary(user));
+    }
 }

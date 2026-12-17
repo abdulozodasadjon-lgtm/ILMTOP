@@ -487,6 +487,16 @@ function renderProfilePage() {
           <button class="remove-avatar-button" id="remove-avatar" type="button">Удалить фото</button>
         </div>
         <div class="account-status" id="account-status">Проверяем аккаунт…</div>
+        <form class="account-details-form" id="account-details-form" hidden>
+          <span class="section-kicker">ЛИЧНЫЕ ДАННЫЕ</span>
+          <label class="profile-field">Имя и фамилия<input name="fullName" required maxlength="120" autocomplete="name"></label>
+          <label class="profile-field">Пол
+            <select name="gender"><option value="">Не указан</option><option value="Male">Мужской</option><option value="Female">Женский</option></select>
+          </label>
+          <label class="profile-field">Дата рождения<input name="birthDate" type="date"><small id="account-age"></small></label>
+          <button class="submit-button" type="submit">Сохранить данные</button>
+          <p class="form-feedback" id="account-details-feedback" role="status" aria-live="polite"></p>
+        </form>
       </div>
       <form class="profile-settings" id="profile-form">
         <label class="profile-field">Имя для отображения
@@ -665,6 +675,51 @@ function renderProfilePage() {
     showFeedback(saved ? "Настройки сохранены" : "Не удалось сохранить настройки. Проверьте свободное место в браузере.", !saved);
   });
 
+  const detailsForm = document.getElementById("account-details-form");
+  const detailsFeedback = document.getElementById("account-details-feedback");
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  detailsForm.elements.birthDate.max = today;
+
+  function showAge(birthDate) {
+    const label = document.getElementById("account-age");
+    if (!birthDate) { label.textContent = ""; return; }
+    const [year, month, day] = birthDate.split("-").map(Number);
+    const now = new Date();
+    let age = now.getFullYear() - year;
+    if (now.getMonth() + 1 < month || (now.getMonth() + 1 === month && now.getDate() < day)) age--;
+    const mod10 = age % 10, mod100 = age % 100;
+    label.textContent = age >= 0 ? `Возраст: ${age} ${mod10 === 1 && mod100 !== 11 ? "год" : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? "года" : "лет"}` : "";
+  }
+
+  function fillAccountDetails(account) {
+    detailsForm.elements.fullName.value = account.fullName || "";
+    detailsForm.elements.gender.value = account.gender === "Male" || account.gender === "Female" ? account.gender : "";
+    detailsForm.elements.birthDate.value = account.birthDate || "";
+    showAge(account.birthDate);
+    detailsForm.hidden = false;
+  }
+
+  detailsForm.elements.birthDate.addEventListener("change", event => showAge(event.target.value));
+  detailsForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const data = new FormData(detailsForm);
+    try {
+      const response = await fetch("/api/account/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fullName: data.get("fullName"), gender: data.get("gender") || null, birthDate: data.get("birthDate") || null })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.message || `Не удалось сохранить (${response.status})`);
+      fillAccountDetails(result);
+      detailsFeedback.textContent = "Данные сохранены";
+      detailsFeedback.className = "form-feedback success-feedback";
+    } catch (error) {
+      detailsFeedback.textContent = error.message;
+      detailsFeedback.className = "form-feedback error-feedback";
+    }
+  });
+
   const status = document.getElementById("account-status");
   fetch("/api/auth/me")
     .then(async response => {
@@ -674,8 +729,9 @@ function renderProfilePage() {
       }
       if (!response.ok) throw new Error(`Ошибка проверки аккаунта (${response.status})`);
       const account = await response.json();
+      fillAccountDetails(account);
       const displayName = preferences.displayName || account.fullName;
-      status.innerHTML = `<span class="section-kicker">АККАУНТ ILM</span><strong>${escapeHtml(displayName || "Пользователь")}</strong><small>${escapeHtml(account.phone || "")}</small><p>Имя в аккаунте не меняется — здесь можно настроить только отображение на этом устройстве.</p><a class="filter-button" href="/dashboard.html">Открыть личный кабинет</a><button class="text-button profile-logout" type="button" id="profile-logout">Выйти</button>`;
+      status.innerHTML = `<span class="section-kicker">АККАУНТ ILM</span><strong>${escapeHtml(displayName || "Пользователь")}</strong><small>${escapeHtml(account.phone || "")}</small><p>Имя, пол и дату рождения можно изменить ниже, в блоке «Личные данные».</p><a class="filter-button" href="/dashboard.html">Открыть личный кабинет</a><button class="text-button profile-logout" type="button" id="profile-logout">Выйти</button>`;
       document.getElementById("profile-logout").addEventListener("click", async () => {
         const logout = await fetch("/api/auth/logout", { method: "POST" });
         if (!logout.ok) {

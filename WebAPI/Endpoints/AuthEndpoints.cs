@@ -77,7 +77,7 @@ internal static class AuthEndpoints
                     return Results.Unauthorized();
                 var account = await dbContext.Users.AsNoTracking()
                     .Where(candidate => candidate.Id == userId && candidate.IsActive)
-                    .Select(candidate => new { id = candidate.Id, fullName = candidate.FullName, phone = candidate.Phone, role = candidate.Role.ToString() })
+                    .Select(candidate => new { id = candidate.Id, fullName = candidate.FullName, phone = candidate.Phone, role = candidate.Role.ToString(), gender = candidate.Gender.ToString(), birthDate = candidate.BirthDate })
                     .SingleOrDefaultAsync(ct);
                 return account is null ? Results.Unauthorized() : Results.Ok(account);
             })

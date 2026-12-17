@@ -60,6 +60,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.Property(x => x.PasswordHash).HasMaxLength(256).IsRequired();
             entity.Property(x => x.Role).HasConversion<string>().HasMaxLength(20);
             entity.Property(x => x.IsActive).HasDefaultValue(true);
+            entity.Property(x => x.Gender).HasConversion<string>().HasMaxLength(12).HasDefaultValue(Gender.Unspecified);
             entity.HasIndex(x => x.ParentId);
             entity.HasOne<AppUser>()
                 .WithMany()

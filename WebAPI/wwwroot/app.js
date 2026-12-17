@@ -253,6 +253,8 @@ function setAuthMode(mode) {
   const isRegister = mode === "register";
   document.getElementById("auth-name-field").hidden = !isRegister;
   document.getElementById("auth-role-field").hidden = !isRegister;
+  document.getElementById("auth-details-field").hidden = !isRegister;
+  document.getElementById("auth-birth-date").max = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   document.getElementById("auth-name").required = isRegister;
   document.getElementById("auth-title").textContent = isRegister ? "Создать аккаунт" : "Войти в аккаунт";
   document.getElementById("auth-submit").textContent = isRegister ? "Зарегистрироваться" : "Войти";
@@ -331,7 +333,11 @@ document.getElementById("auth-form").addEventListener("submit", async event => {
         fullName: document.getElementById("auth-name").value,
         phone: document.getElementById("auth-phone").value,
         password: document.getElementById("auth-password").value,
-        ...(isRegister ? { role: document.getElementById("auth-role").value } : {})
+        ...(isRegister ? {
+          role: document.getElementById("auth-role").value,
+          gender: document.getElementById("auth-gender").value || null,
+          birthDate: document.getElementById("auth-birth-date").value || null
+        } : {})
       })
     });
     const result = await response.json();

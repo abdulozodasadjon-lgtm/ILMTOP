@@ -24,6 +24,7 @@ public sealed class AuthService(IUserRepository users, JwtSettings settings, App
                 ? selectedRole
                 : throw new ArgumentException("Выберите родителя, ученика, учителя или центр");
 
+        var (gender, birthDate) = ParsePersonalDetails(request.Gender, request.BirthDate);
         if (await users.FindByPhoneAsync(phone, cancellationToken) is not null)
             throw new InvalidOperationException("Этот номер уже зарегистрирован");
 
@@ -34,6 +35,7 @@ public sealed class AuthService(IUserRepository users, JwtSettings settings, App
             PasswordHash = PasswordHasher.Hash(request.Password)
         };
         user.ChangeRole(role);
+        user.SetPersonalDetails(gender, birthDate);
 
         await users.AddAsync(user, cancellationToken);
         return CreateResponse(user);
@@ -115,7 +117,9 @@ public sealed class AuthService(IUserRepository users, JwtSettings settings, App
             request.Password,
             UserRole.Student,
             parentId,
-            cancellationToken);
+            cancellationToken,
+            request.Gender,
+            request.BirthDate);
     }
 
     public async Task<AppUser> CreateManagedUserAsync(
@@ -139,7 +143,9 @@ public sealed class AuthService(IUserRepository users, JwtSettings settings, App
             request.Password,
             role,
             request.ParentId,
-            cancellationToken);
+            cancellationToken,
+            request.Gender,
+            request.BirthDate);
     }
 
     public async Task ChangeUserRoleAsync(
@@ -247,10 +253,13 @@ public sealed class AuthService(IUserRepository users, JwtSettings settings, App
         string password,
         UserRole role,
         Guid? parentId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? genderValue = null,
+        DateOnly? birthDateValue = null)
     {
         var normalizedPhone = NormalizePhone(phone);
         ValidateCredentials(fullName, normalizedPhone, password);
+        var (gender, birthDate) = ParsePersonalDetails(genderValue, birthDateValue);
         if (await users.FindByPhoneAsync(normalizedPhone, cancellationToken) is not null)
             throw new InvalidOperationException("Этот номер уже зарегистрирован");
 
@@ -266,6 +275,7 @@ public sealed class AuthService(IUserRepository users, JwtSettings settings, App
             PasswordHash = PasswordHasher.Hash(password)
         };
         user.ChangeRole(role);
+        user.SetPersonalDetails(gender, birthDate);
         if (parentId.HasValue)
             user.LinkToParent(parentId.Value);
         return await users.AddAsync(user, cancellationToken);
@@ -303,6 +313,10 @@ public sealed class AuthService(IUserRepository users, JwtSettings settings, App
 
         return new AuthResponse(user.Id, user.FullName, user.Phone, user.Role.ToString(), new JwtSecurityTokenHandler().WriteToken(token));
     }
+
+    private static (Gender Gender, DateOnly? BirthDate) ParsePersonalDetails(string? gender, DateOnly? birthDate) =>
+        (PersonalDetails.ParseGender(gender),
+         PersonalDetails.ValidateBirthDate(birthDate, DateOnly.FromDateTime(DateTime.UtcNow)));
 
     private static void ValidateCredentials(string fullName, string phone, string password)
     {

@@ -21,4 +21,6 @@ public interface IUserAdministrationService
     Task<ServiceResult> AddStudentResultAsync(Guid adminId, Guid studentId, StudentResultRequest request, CancellationToken cancellationToken);
     Task<ServiceResult> UpdateResultAsync(Guid resultId, StudentResultRequest request, CancellationToken cancellationToken);
     Task<ServiceResult> DeleteResultAsync(Guid resultId, CancellationToken cancellationToken);
+
+    Task<ServiceResult> UpdateOwnProfileAsync(Guid userId, UpdateProfileRequest request, CancellationToken cancellationToken);
 }
