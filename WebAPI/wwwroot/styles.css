@@ -870,3 +870,8 @@ html[data-color-scheme="dark"] .category-icon { background: #26372c; color: #8fd
 html[data-color-scheme="dark"] .category-card:nth-child(3n+2) .category-icon { background: #22343a; color: #86bfcf; }
 html[data-color-scheme="dark"] .category-card:nth-child(3n) .category-icon { background: #3a2c25; color: #e0a283; }
 @media (max-width: 760px) { .hero-art { display: none; } .hero { min-height: 0; padding-bottom: 80px; } }
+#center-application, [id] { scroll-margin-top: 96px; }
+.business-button { width: auto; display: inline-flex; align-items: center; gap: 8px; padding: 0 22px; }
+.business-button:hover { transform: translateY(-2px); box-shadow: 0 10px 22px rgba(0,0,0,.18); }
+.business-card .section-kicker { color: var(--lime); }
+.business-card .section-kicker::before { background: var(--lime); }

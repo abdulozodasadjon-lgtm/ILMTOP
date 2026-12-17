@@ -93,7 +93,7 @@
   }
 
   function centerApplicationPanel() {
-    return `<section class="dashboard-panel dashboard-section">
+    return `<section class="dashboard-panel dashboard-section" id="center-application">
       <h2>Подключить учебный центр</h2>
       <p>Администратор проверит заявку на новый центр или право владения существующим.</p>
       <form id="center-application-form" class="dashboard-form">
@@ -755,6 +755,16 @@
     }
   }
 
+  function scrollToHash() {
+    if (!location.hash) return;
+    const target = document.getElementById(location.hash.slice(1));
+    if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    else if (location.hash === "#center-application" && state.user) {
+      const notice = document.getElementById("dashboard-notice");
+      if (notice) notice.textContent = "Заявку на центр подают с аккаунта родителя или владельца центра. Зарегистрируйтесь под таким аккаунтом.";
+    }
+  }
+
   async function start() {
     try {
       state.user = await api("/api/auth/me");
@@ -773,7 +783,7 @@
         content.innerHTML = `<section class="dashboard-panel dashboard-login">
           <h1>Войдите в личный кабинет</h1>
           <p>Результаты и управление аккаунтами доступны после входа.</p>
-          <a class="filter-button" href="/?login=1">Войти в ILM</a>
+          <a class="filter-button" href="/?login=1&return=${encodeURIComponent(location.pathname + location.hash)}">Войти в ILM</a>
         </section>`;
       } else {
         content.innerHTML = `<p class="error-state">${escapeHtml(error.message)}</p>`;
@@ -1102,5 +1112,5 @@
     }
   });
 
-  start();
+  start().then(() => setTimeout(scrollToHash, 500));
 })();
