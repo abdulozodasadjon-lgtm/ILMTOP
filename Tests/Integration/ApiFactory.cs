@@ -1,6 +1,10 @@
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using ILMTOP.Infrastructure.Notifications;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 
 namespace ILMTOP.Tests.Integration;
@@ -19,6 +23,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         Environment.GetEnvironmentVariable("ILMTOP_TEST_POSTGRES")
         ?? "Host=localhost;Port=5433;Username=ilmtop;Password=local-db-password";
 
+    public RecordingTelegramSender Telegram { get; } = new();
+    public RecordingSmsSender Sms { get; } = new();
+
     public string UploadsPath { get; } = Path.Combine(Path.GetTempPath(), $"ilmtop-uploads-{Guid.NewGuid():N}");
 
     private string DatabaseConnectionString =>
@@ -36,6 +43,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("RateLimiting:WritePermitLimit", "10000");
         builder.UseSetting("Uploads:Path", UploadsPath);
         builder.UseSetting("Serilog:MinimumLevel:Default", "Warning");
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<ITelegramSender>();
+            services.AddSingleton<ITelegramSender>(Telegram);
+            services.RemoveAll<ISmsSender>();
+            services.AddSingleton<ISmsSender>(Sms);
+        });
     }
 
     public async Task InitializeAsync()
@@ -88,4 +102,27 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     }
 
     private sealed record IdResponse(Guid Id);
+}
+
+public sealed class RecordingTelegramSender : ITelegramSender
+{
+    public System.Collections.Concurrent.ConcurrentQueue<(string ChatId, string Text)> Messages { get; } = new();
+    public bool IsConfigured => true;
+
+    public Task SendAsync(string chatId, string text, CancellationToken cancellationToken)
+    {
+        Messages.Enqueue((chatId, text));
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class RecordingSmsSender : ISmsSender
+{
+    public System.Collections.Concurrent.ConcurrentQueue<(string Phone, string Text)> Messages { get; } = new();
+
+    public Task SendAsync(string phone, string text, CancellationToken cancellationToken)
+    {
+        Messages.Enqueue((phone, text));
+        return Task.CompletedTask;
+    }
 }

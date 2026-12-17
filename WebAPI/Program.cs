@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
+using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 var isDevelopment = builder.Environment.IsDevelopment();
@@ -38,6 +39,11 @@ if (!builder.Environment.IsDevelopment())
         throw new InvalidOperationException(
             "Jwt:Key и SeedAdmin:Password содержат значения для разработки. Задайте собственные секреты.");
 }
+
+builder.Services.AddSerilog((services, logger) => logger
+    .ReadFrom.Configuration(builder.Configuration)
+    .ReadFrom.Services(services)
+    .Enrich.FromLogContext());
 
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
@@ -144,6 +150,16 @@ builder.Services
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+
+app.UseSerilogRequestLogging(options =>
+{
+    // Статика и health-check каждые 5 секунд только засоряют лог.
+    options.GetLevel = (context, _, exception) =>
+        exception is not null || context.Response.StatusCode >= 500 ? Serilog.Events.LogEventLevel.Error
+        : context.Request.Path.StartsWithSegments("/api") && !context.Request.Path.StartsWithSegments("/api/health")
+            ? Serilog.Events.LogEventLevel.Information
+            : Serilog.Events.LogEventLevel.Debug;
+});
 
 app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
 {

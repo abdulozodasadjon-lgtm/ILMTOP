@@ -34,6 +34,10 @@ services:
       SeedAdmin__FullName: ${SEED_ADMIN_NAME:-ILMTOP Admin}
       SeedAdmin__Phone: ${SEED_ADMIN_PHONE:-+992900000001}
       SeedAdmin__Password: ${SEED_ADMIN_PASSWORD:-ChangeMe-Admin-2026}
+      Uploads__Path: /app/uploads
+      Notifications__TelegramBotToken: ${TELEGRAM_BOT_TOKEN:-}
+    volumes:
+      - ilmtop-uploads:/app/uploads
     ports:
       - "127.0.0.1:5267:8080"
     depends_on:
@@ -42,3 +46,4 @@ services:
 
 volumes:
   ilmtop-postgres-data:
+  ilmtop-uploads:
