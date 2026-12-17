@@ -1,0 +1,44 @@
+services:
+  db:
+    image: public.ecr.aws/docker/library/postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ilmtop}
+      POSTGRES_USER: ${POSTGRES_USER:-ilmtop}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-db-password}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - ilmtop-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ilmtop} -d ${POSTGRES_DB:-ilmtop}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  api:
+    profiles:
+      - containerized
+    build:
+      context: .
+      dockerfile: WebAPI/Dockerfile
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: Host=db;Port=5432;Database=${POSTGRES_DB:-ilmtop};Username=${POSTGRES_USER:-ilmtop};Password=${POSTGRES_PASSWORD:-local-db-password}
+      Jwt__Key: ${JWT_KEY:-local-development-only-signing-key-change-this-2026}
+      Jwt__Issuer: ILMTOP
+      Jwt__Audience: ILMTOP
+      Jwt__AccessTokenMinutes: 60
+      SeedAdmin__FullName: ${SEED_ADMIN_NAME:-ILMTOP Admin}
+      SeedAdmin__Phone: ${SEED_ADMIN_PHONE:-+992900000001}
+      SeedAdmin__Password: ${SEED_ADMIN_PASSWORD:-ChangeMe-Admin-2026}
+    ports:
+      - "127.0.0.1:5267:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  ilmtop-postgres-data:

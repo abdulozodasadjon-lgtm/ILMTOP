@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f8f8f4">
+  <title>ILM — кружки и репетиторы в Душанбе</title>
+  <meta name="description" content="Найдите кружок, секцию или репетитора для ребенка в Душанбе">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Nunito:wght@700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,500,0,0">
+  <link rel="stylesheet" href="/styles.css?v=10">
+</head>
+<body>
+  <header class="header">
+    <div class="header-inner container">
+      <a class="brand" href="/" aria-label="На главную">
+        <span class="brand-mark"><span class="material-symbols-rounded">auto_stories</span></span>
+        <span>ILM</span>
+      </a>
+      <nav class="desktop-nav" aria-label="Главная навигация">
+        <a class="nav-link" href="/catalog.html">Каталог</a>
+        <a class="nav-link" href="/categories.html">Категории</a>
+        <a class="nav-link" href="/map.html">Карта</a>
+        <a class="nav-link" href="/offers.html">Акции</a>
+        <a class="nav-link" href="/#business">Для центров</a>
+      </nav>
+      <div class="header-actions">
+        <button class="city-button"><span class="material-symbols-rounded">location_on</span><span>Душанбе</span><span class="material-symbols-rounded chevron">keyboard_arrow_down</span></button>
+        <a class="icon-button" href="/favorites.html" aria-label="Избранное"><span class="material-symbols-rounded">favorite</span><span class="counter" id="favorite-count">0</span></a>
+        <button class="language-button" id="language-button">RU <span class="muted">/ TJ</span></button>
+        <a class="profile-button" href="/profile.html" aria-label="Профиль"><span class="material-symbols-rounded">person</span></a>
+        <button class="login-button" id="login-button">Войти</button>
+        <button class="menu-button" aria-label="Меню"><span class="material-symbols-rounded">menu</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <span class="eyebrow">ОБРАЗОВАНИЕ ДЛЯ КАЖДОГО РЕБЕНКА</span>
+          <h1>Найдите лучший кружок для вашего ребенка</h1>
+          <p>Секции, репетиторы и курсы в Душанбе с реальными отзывами и удобной записью.</p>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="art-card art-card-main">
+            <span class="art-icon"><span class="material-symbols-rounded">draw</span></span>
+            <span>Творчество</span>
+          </div>
+          <div class="art-card art-card-top">
+            <span class="art-icon blue"><span class="material-symbols-rounded">language</span></span>
+            <span>Английский</span>
+          </div>
+          <div class="art-card art-card-bottom">
+            <span class="art-icon coral"><span class="material-symbols-rounded">sports_soccer</span></span>
+            <span>Спорт</span>
+          </div>
+          <div class="hero-ring"></div>
+        </div>
+      </div>
+      <div class="container search-wrap">
+        <form class="search-panel" id="hero-search">
+          <label class="search-field">
+            <span>Направление</span>
+            <div class="input-shell"><span class="material-symbols-rounded">search</span><input id="category-input" placeholder="Чему хотите научить?" list="category-list"><datalist id="category-list"></datalist></div>
+          </label>
+          <label class="search-field">
+            <span>Возраст ребенка</span>
+            <button type="button" class="select-shell" id="age-button"><span id="age-label">Любой возраст</span><span class="material-symbols-rounded">expand_more</span></button>
+          </label>
+          <label class="search-field">
+            <span>Район или ориентир</span>
+            <select class="select-shell" id="district-input">
+              <option value="">Любой район</option>
+              <option>Сино</option><option>Исмоили Сомони</option><option>Фирдавси</option><option>Шохмансур</option>
+              <option>82 мкр</option><option>91 мкр</option><option>102 мкр</option><option>Центр</option>
+            </select>
+          </label>
+          <button class="search-button" type="submit"><span>Найти</span><span class="material-symbols-rounded">arrow_forward</span></button>
+        </form>
+      </div>
+    </section>
+
+    <section class="section container" id="categories">
+      <div class="section-heading">
+        <div><span class="section-kicker">Выберите направление</span><h2>Популярные категории</h2></div>
+        <a class="text-button" href="/categories.html">Все категории <span class="material-symbols-rounded">arrow_forward</span></a>
+      </div>
+      <div class="categories-grid" id="categories-grid"></div>
+    </section>
+
+    <section class="section collections-section">
+      <div class="container">
+        <div class="section-heading">
+          <div><span class="section-kicker">Подборки для вас</span><h2>Начните с выгодного предложения</h2></div>
+        </div>
+        <div class="collections-grid" id="collections-grid"></div>
+      </div>
+    </section>
+
+    <section class="section container" id="top-centers">
+      <div class="section-heading">
+        <div><span class="section-kicker">Проверено родителями</span><h2>Топ центров по отзывам</h2></div>
+        <a class="text-button" href="/catalog.html">Смотреть все <span class="material-symbols-rounded">arrow_forward</span></a>
+      </div>
+      <div class="centers-grid" id="centers-grid"></div>
+    </section>
+
+    <section class="section container how-section" id="how">
+      <div class="section-heading centered">
+        <div><span class="section-kicker">Просто и надежно</span><h2>Как это работает</h2></div>
+      </div>
+      <div class="steps-grid">
+        <article class="step-card"><span class="step-number">01</span><div class="step-icon"><span class="material-symbols-rounded">tune</span></div><h3>Подберите занятие</h3><p>Сравните цены, район и реальные отзывы родителей.</p></article>
+        <article class="step-card"><span class="step-number">02</span><div class="step-icon"><span class="material-symbols-rounded">confirmation_number</span></div><h3>Получите промокод</h3><p>Оставьте заявку за 15 секунд и получите персональный код.</p></article>
+        <article class="step-card"><span class="step-number">03</span><div class="step-icon"><span class="material-symbols-rounded">celebration</span></div><h3>Посетите пробный урок</h3><p>Покажите код центру и получите гарантированную выгоду.</p></article>
+      </div>
+    </section>
+
+    <section class="business-section" id="business">
+      <div class="container business-card">
+        <div>
+          <span class="section-kicker">Для учебных центров</span>
+          <h2>Получайте новых учеников<br>без рекламы</h2>
+          <p>Подключайтесь к платформе и получайте целевые заявки от родителей.</p>
+          <a class="business-button" href="/#business">Подключить центр <span class="material-symbols-rounded">arrow_forward</span></a>
+        </div>
+        <div class="business-art">
+          <div class="mini-chart"><span></span><span></span><span></span><span></span><span></span></div>
+          <div class="lead-badge"><span class="material-symbols-rounded">person_add</span><div><b>+24 заявки</b><small>за эту неделю</small></div></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <a class="brand" href="/"><span class="brand-mark"><span class="material-symbols-rounded">auto_stories</span></span><span>ILM</span></a>
+      <p>© 2026 ILM. Образование рядом.</p>
+      <div class="footer-links"><a href="/#how">О проекте</a><a href="/#business">Контакты</a><a href="/#business">Для центров</a></div>
+    </div>
+  </footer>
+
+  <nav class="bottom-nav" aria-label="Мобильная навигация">
+    <a class="active" href="/"><span class="material-symbols-rounded">home</span><span>Главная</span></a>
+    <a href="/catalog.html"><span class="material-symbols-rounded">grid_view</span><span>Каталог</span></a>
+    <a href="/map.html"><span class="material-symbols-rounded">map</span><span>Карта</span></a>
+    <a href="/favorites.html"><span class="material-symbols-rounded">favorite</span><span>Избранное</span></a>
+    <a href="/profile.html"><span class="material-symbols-rounded">person</span><span>Профиль</span></a>
+  </nav>
+
+  <div class="modal-backdrop" id="auth-modal" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+      <button class="modal-close" data-close-auth aria-label="Закрыть"><span class="material-symbols-rounded">close</span></button>
+      <span class="modal-kicker">Аккаунт ILM</span>
+      <h2 id="auth-title">Войти в аккаунт</h2>
+      <p class="modal-subtitle">Записывайте детей на занятия, подавайте заявки центра или подключайтесь как учитель.</p>
+      <div class="auth-tabs">
+        <button type="button" class="active" data-auth-mode="login">Вход</button>
+        <button type="button" data-auth-mode="register">Регистрация</button>
+      </div>
+      <form id="auth-form">
+        <label id="auth-name-field" hidden><span>Ваше имя</span><input id="auth-name" autocomplete="name" maxlength="120" placeholder="Имя и фамилия"></label>
+        <label id="auth-role-field" hidden><span>Тип аккаунта</span><select id="auth-role">
+          <option value="Parent">Родитель</option>
+          <option value="Student">Ученик</option>
+          <option value="Teacher">Учитель</option>
+          <option value="Partner">Учебный центр</option>
+        </select></label>
+        <label><span>Номер телефона</span><input id="auth-phone" required inputmode="tel" autocomplete="tel" placeholder="+992 (XX) XXX-XX-XX"></label>
+        <label><span>Пароль</span><input id="auth-password" required type="password" minlength="8" maxlength="128" autocomplete="current-password" placeholder="Не менее 8 символов"></label>
+        <p class="auth-message" id="auth-message" role="status" hidden></p>
+        <button class="submit-button" id="auth-submit" type="submit">Войти</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="lead-modal" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="lead-title">
+      <button class="modal-close" data-close-modal aria-label="Закрыть"><span class="material-symbols-rounded">close</span></button>
+      <div id="lead-form-view">
+        <span class="modal-kicker">Бесплатная запись</span>
+        <h2 id="lead-title">Запись на пробный урок</h2>
+        <p class="modal-subtitle" id="lead-center-name"></p>
+        <form id="lead-form">
+          <input type="hidden" id="lead-center-id">
+          <label><span>Направление</span><select id="lead-course"><option>Английский язык</option><option>Программирование</option><option>Футбол</option><option>Рисование</option></select></label>
+          <div class="form-row">
+            <label><span>Имя родителя</span><input id="lead-name" required placeholder="Например, Мадина"></label>
+            <label><span>Возраст ребенка</span><input id="lead-age" required type="number" min="2" max="18" placeholder="8"></label>
+          </div>
+          <label><span>Номер телефона</span><input id="lead-phone" required inputmode="tel" placeholder="+992 (XX) XXX-XX-XX"></label>
+          <label><span>Комментарий <small>(необязательно)</small></span><textarea id="lead-comment" rows="3" placeholder="Желаемый день или время"></textarea></label>
+          <button class="submit-button" type="submit">Получить промокод <span class="material-symbols-rounded">arrow_forward</span></button>
+        </form>
+      </div>
+      <div id="lead-success-view" hidden>
+        <div class="success-icon"><span class="material-symbols-rounded">check</span></div>
+        <span class="modal-kicker">Заявка отправлена</span>
+        <h2>Ваш промокод готов</h2>
+        <div class="promo-code" id="promo-code">EDU-0000</div>
+        <p>Покажите этот код администратору центра при визите.</p>
+        <button class="copy-button" id="copy-code"><span class="material-symbols-rounded">content_copy</span> Скопировать код</button>
+        <a class="messenger-button whatsapp" id="whatsapp-link" href="#" target="_blank"><span>Написать в WhatsApp</span><span class="material-symbols-rounded">arrow_forward</span></a>
+      </div>
+    </div>
+  </div>
+
+  <script src="/preferences.js?v=14"></script>
+  <script src="/app.js?v=9"></script>
+</body>
+</html>
