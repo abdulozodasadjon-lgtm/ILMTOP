@@ -880,7 +880,8 @@ async function startPage() {
     }
   } catch (error) {
     console.error("Не удалось загрузить страницу", error);
-    pageContent.innerHTML = `${renderHeading("ОШИБКА ЗАГРУЗКИ", "Не удалось загрузить данные", "Проверьте, что backend запущен, затем обновите страницу.")}<p class="error-state">${escapeHtml(error.message)}</p><button class="filter-button retry-button" onclick="window.location.reload()">${icon("refresh")} Попробовать снова</button>`;
+    pageContent.innerHTML = `${renderHeading("ОШИБКА ЗАГРУЗКИ", "Не удалось загрузить данные", "Проверьте, что backend запущен, затем обновите страницу.")}<p class="error-state">${escapeHtml(error.message)}</p><button class="filter-button retry-button" type="button" id="retry-button">${icon("refresh")} Попробовать снова</button>`;
+    document.getElementById("retry-button").addEventListener("click", () => window.location.reload());
   }
 }
 

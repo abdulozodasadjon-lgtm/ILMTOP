@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore ILMTOP.tj.slnx
+
+      - name: Build
+        run: dotnet build ILMTOP.tj.slnx --configuration Release --no-restore -warnaserror
+
+      - name: Test
+        run: dotnet test ILMTOP.tj.slnx --configuration Release --no-build
+
+      - name: Check that migrations match the model
+        run: |
+          dotnet tool install --global dotnet-ef
+          dotnet ef migrations has-pending-model-changes \
+            --project Infrastructure/Infrastructure.csproj \
+            --startup-project WebAPI/WebAPI.csproj
+
+      - name: Check JavaScript syntax
+        run: for file in WebAPI/wwwroot/*.js; do node --check "$file"; done

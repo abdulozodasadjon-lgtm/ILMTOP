@@ -17,4 +17,8 @@
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ILMTOP.Tests" />
+  </ItemGroup>
+
 </Project>

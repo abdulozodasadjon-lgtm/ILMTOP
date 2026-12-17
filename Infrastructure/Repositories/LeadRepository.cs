@@ -7,6 +7,9 @@ namespace ILMTOP.Infrastructure.Repositories;
 
 public sealed class LeadRepository(AppDbContext dbContext) : ILeadRepository
 {
+    public Task<bool> PromoCodeExistsAsync(string promoCode, CancellationToken cancellationToken = default) =>
+        dbContext.Leads.AnyAsync(x => x.PromoCode == promoCode, cancellationToken);
+
     public async Task<Lead> AddAsync(Lead lead, CancellationToken cancellationToken = default)
     {
         dbContext.Leads.Add(lead);

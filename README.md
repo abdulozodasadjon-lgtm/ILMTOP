@@ -73,7 +73,7 @@ PostgreSQL запускается в Docker-контейнере на порту
 - `POST /api/admin/partners` — создать учётную запись партнёра (требуется роль SuperAdmin).
 - `PUT /api/admin/centers/{centerId}/owner` — назначить владельца центру (требуется роль SuperAdmin).
 
-Для локального запуска без контейнера нужен PostgreSQL на `localhost:5432` с параметрами из `WebAPI/appsettings.json`. Проще запускать весь стек через Docker Compose.
+Строка подключения для разработки находится в `WebAPI/appsettings.Development.json` (`localhost:5433`, совпадает с `docker compose up -d db`). В production задайте `ConnectionStrings__DefaultConnection`, `Jwt__Key` и `SeedAdmin__*` через переменные окружения: API не запустится с паролями и ключами из этого README.
 
 ## Остановка
 

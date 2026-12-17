@@ -40,10 +40,22 @@ public sealed class LeadService(ILeadRepository repository, ICatalogRepository c
             ChildAge = request.ChildAge,
             Phone = "+" + phoneDigits,
             Comment = request.Comment,
-            PromoCode = $"EDU-{Random.Shared.Next(1000, 10000)}"
+            PromoCode = await GenerateUniquePromoCodeAsync(cancellationToken)
         };
 
         var saved = await repository.AddAsync(lead, cancellationToken);
         return new LeadResponse(saved.Id, saved.PromoCode, saved.Status.ToString().ToUpperInvariant(), "Заявка успешно отправлена");
+    }
+
+    private async Task<string> GenerateUniquePromoCodeAsync(CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            var code = PromoCodeGenerator.Generate();
+            if (!await repository.PromoCodeExistsAsync(code, cancellationToken))
+                return code;
+        }
+
+        throw new InvalidOperationException("Не удалось создать промокод, попробуйте ещё раз");
     }
 }
