@@ -60,9 +60,28 @@
         data = null;
       }
     }
-    if (!response.ok)
-      throw new ApiError(response.status, data?.message || data?.title || text || `Ошибка запроса (${response.status})`);
+    if (!response.ok) {
+      const message = data?.message || data?.title || text;
+      if (!message && (response.status === 401 || response.status === 403))
+        throw new ApiError(response.status, await describeAccessProblem(response.status));
+      throw new ApiError(response.status, message || `Ошибка запроса (${response.status})`);
+    }
     return data;
+  }
+
+  // Cookie входа общий для всех вкладок: если в другой вкладке вошли под другим аккаунтом,
+  // эта страница шлёт запросы уже от него. Объясняем это вместо голого «403».
+  async function describeAccessProblem(status) {
+    try {
+      const response = await fetch("/api/auth/me", { credentials: "same-origin" });
+      if (!response.ok) return "Сессия закончилась. Войдите снова.";
+      const current = await response.json();
+      if (state.user && (current.id !== state.user.id || current.role !== state.user.role))
+        return `Вы вошли под другим аккаунтом (${current.fullName}, ${roleNames[current.role] || current.role}), например в другой вкладке. Обновите страницу или войдите снова под нужным аккаунтом.`;
+    } catch {
+      // сеть недоступна: ниже общий текст
+    }
+    return status === 401 ? "Сессия закончилась. Войдите снова." : "Недостаточно прав для этого действия.";
   }
 
   function notify(message, isError = false) {
@@ -512,7 +531,7 @@
         return;
       }
       select.innerHTML = centers.map(center =>
-        `<option value="${escapeHtml(center.id)}">${escapeHtml(center.name)}${center.verified ? "" : " · на проверке"}</option>`
+        `<option value="${escapeHtml(center.id)}">${escapeHtml(center.name)}${center.verified ? "" : " · без значка «Проверено»"}</option>`
       ).join("");
       state.centers = centers;
       state.centerId = centers[0].id;
