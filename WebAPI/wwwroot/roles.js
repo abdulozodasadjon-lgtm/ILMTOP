@@ -7,8 +7,17 @@
     results: [],
     centerId: null,
     centerResultsStudentId: null,
-    centerResultsName: ""
+    centerResultsName: "",
+    lastTotal: null,
+    userPage: 1,
+    userTotal: 0,
+    center: null
   };
+  const PAGE_SIZE = 50;
+  const leadStatusNames = {
+    New: "Новая", Confirmed: "Подтверждена", Visited: "Посетил", NoAnswer: "Не ответили", Rejected: "Отклонена", Dispute: "Спор"
+  };
+  const centerLeadStatuses = ["Confirmed", "Visited", "NoAnswer", "Rejected"];
   const roleNames = {
     Parent: "Родитель",
     Student: "Ученик",
@@ -34,10 +43,12 @@
 
   async function api(url, options = {}) {
     const request = { ...options, credentials: "same-origin" };
-    if (request.body) {
+    // Для FormData браузер сам ставит Content-Type с boundary.
+    if (request.body && !(request.body instanceof FormData)) {
       request.headers = { ...request.headers, "Content-Type": "application/json" };
     }
     const response = await fetch(url, request);
+    state.lastTotal = Number(response.headers.get("X-Total-Count")) || null;
     if (response.status === 204) return null;
 
     const text = await response.text();
@@ -95,7 +106,8 @@
           <label>Район<input name="district" required maxlength="100"></label>
           <label>Адрес<input name="address" required maxlength="240"></label>
           <label>Ориентир<input name="landmark" maxlength="180"></label>
-          <label>Возраст учеников<input name="age" maxlength="80"></label>
+          <label>Возраст учеников<input name="age" maxlength="80" placeholder="Например, 6–13 лет"></label>
+          <label>Телефон центра<input name="phone" inputmode="tel" placeholder="+992XXXXXXXXX"></label>
           <label>Широта<input name="lat" type="number" step="any" value="38.5598" required></label>
           <label>Долгота<input name="lng" type="number" step="any" value="68.7870" required></label>
         </div>
@@ -218,7 +230,7 @@
         const updateNewCenterVisibility = () => {
           const isNew = !claimSelect.value;
           newCenterFields.hidden = !isNew;
-          newCenterFields.querySelectorAll("input, select").forEach(field => { field.required = isNew && field.name !== "landmark" && field.name !== "age"; });
+          newCenterFields.querySelectorAll("input, select").forEach(field => { field.required = isNew && !["landmark", "age", "phone"].includes(field.name); });
         };
         claimSelect.onchange = updateNewCenterVisibility;
         updateNewCenterVisibility();
@@ -345,7 +357,9 @@
         ${renderCreateUserForm()}
         <section class="dashboard-panel">
           <h2>Пользователи</h2>
+          <form id="user-search-form" class="dashboard-form"><label>Поиск по имени или телефону<input name="search" maxlength="60" placeholder="Начните вводить…"></label></form>
           <div id="users-list" class="dashboard-users"><p class="loading-state">Загружаем пользователей…</p></div>
+          <div id="users-pager" class="pager"></div>
         </section>
       </div>
       <section class="dashboard-panel dashboard-section">
@@ -378,10 +392,10 @@
             ${parents.map(parent => `<option value="${escapeHtml(parent.id)}" ${parent.id === account.parentId ? "selected" : ""}>${escapeHtml(parent.fullName)}</option>`).join("")}
           </select>`
         : "";
-      return `<article class="dashboard-user-row">
-        <span><strong>${escapeHtml(account.fullName)}</strong><small>${escapeHtml(account.phone)}</small></span>
-        <span>${roleControl}${parentControl}</span>
-        <small>${account.isActive ? "Активен" : "Заблокирован"}</small>
+      return `<article class="dashboard-user-row user-row">
+        <span class="user-name"><strong>${escapeHtml(account.fullName)}</strong><small>${escapeHtml(account.phone)}</small></span>
+        <span class="user-controls">${roleControl}${parentControl}</span>
+        <span class="user-status ${account.isActive ? "active" : "blocked"}">${account.isActive ? "Активен" : "Заблокирован"}</span>
         <div class="dashboard-actions">
           ${account.role === "Student" ? `<button class="dashboard-action primary" type="button" data-admin-results="${escapeHtml(account.id)}" data-student-name="${escapeHtml(account.fullName)}">Оценки</button>` : ""}
           <button class="dashboard-action ${account.isActive ? "danger" : ""}" type="button" data-toggle-active="${escapeHtml(account.id)}" data-active="${account.isActive}">${account.isActive ? "Заблокировать" : "Активировать"}</button>
@@ -390,11 +404,20 @@
     }).join("");
   }
 
-  async function loadManagedUsers() {
-    const url = state.user.role === "SuperAdmin" ? "/api/superadmin/users" : "/api/admin/users";
+  async function loadManagedUsers(page = state.userPage) {
+    const base = state.user.role === "SuperAdmin" ? "/api/superadmin/users" : "/api/admin/users";
+    const search = document.querySelector('#user-search-form [name="search"]')?.value.trim() || "";
     try {
-      state.users = await api(url);
+      state.userPage = page;
+      state.users = await api(`${base}?page=${page}&pageSize=${PAGE_SIZE}${search ? `&search=${encodeURIComponent(search)}` : ""}`);
+      state.userTotal = state.lastTotal ?? state.users.length;
       document.getElementById("users-list").innerHTML = renderUserRows();
+      const pages = Math.max(1, Math.ceil(state.userTotal / PAGE_SIZE));
+      document.getElementById("users-pager").innerHTML = pages > 1
+        ? `<button class="dashboard-action" type="button" data-users-page="${page - 1}" ${page <= 1 ? "disabled" : ""}>← Назад</button>
+           <span>Страница ${page} из ${pages} · всего ${state.userTotal}</span>
+           <button class="dashboard-action" type="button" data-users-page="${page + 1}" ${page >= pages ? "disabled" : ""}>Вперёд →</button>`
+        : `<span>Всего: ${state.userTotal}</span>`;
       const parentSelect = document.querySelector('#managed-user-form [name="parentId"]');
       parentSelect.innerHTML = `<option value="">Не назначен</option>${state.users
         .filter(account => account.role === "Parent")
@@ -491,6 +514,7 @@
       select.innerHTML = centers.map(center =>
         `<option value="${escapeHtml(center.id)}">${escapeHtml(center.name)}${center.verified ? "" : " · на проверке"}</option>`
       ).join("");
+      state.centers = centers;
       state.centerId = centers[0].id;
       await loadCenterManagement(state.centerId);
     } catch (error) {
@@ -518,7 +542,7 @@
         const isNew = !claimSelect.value;
         newCenterFields.hidden = !isNew;
         newCenterFields.querySelectorAll("input, select").forEach(field => {
-          field.required = isNew && field.name !== "landmark" && field.name !== "age";
+          field.required = isNew && !["landmark", "age", "phone"].includes(field.name);
         });
       };
       claimSelect.onchange = updateVisibility;
@@ -535,10 +559,64 @@
     }
   }
 
+  function centerProfilePanel(center) {
+    return `<section class="dashboard-panel dashboard-section">
+      <h2>Профиль центра</h2>
+      <p>Телефон и описание видят родители на странице центра. Рейтинг считается только из настоящих отзывов${center.reviews ? ` (сейчас ${escapeHtml(Number(center.rating).toFixed(1))}, отзывов: ${escapeHtml(center.reviews)})` : ""}.</p>
+      <div class="dashboard-photo">
+        ${center.image ? `<img src="${escapeHtml(center.image)}" alt="Фото центра">` : `<span class="dashboard-empty">Фото ещё нет</span>`}
+        <form id="center-photo-form" class="dashboard-form">
+          <label>Фото центра (JPEG, PNG или WebP, до 3 МБ)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required></label>
+          <button class="submit-button" type="submit">Загрузить фото</button>
+        </form>
+        ${center.image ? `<button class="dashboard-action danger" type="button" data-delete-photo>Удалить фото</button>` : ""}
+      </div>
+      <form id="center-profile-form" class="dashboard-form dashboard-section">
+        <label>Телефон центра<input name="phone" inputmode="tel" placeholder="+992XXXXXXXXX" value="${escapeHtml(center.phone || "")}"></label>
+        <label>Цена от (сомони в месяц)<input name="minPrice" type="number" min="0" max="100000" step="1" value="${escapeHtml(center.minPrice ?? "")}"></label>
+        <label>Описание<textarea name="description" maxlength="2000">${escapeHtml(center.description || "")}</textarea></label>
+        <label>Telegram chat id для заявок <small>(необязательно: бот пришлёт сообщение о каждой новой заявке)</small>
+          <input name="telegramChatId" inputmode="numeric" value="${escapeHtml(center.telegramChatId || "")}"></label>
+        <button class="submit-button" type="submit">Сохранить профиль</button>
+      </form>
+    </section>
+    <section class="dashboard-panel dashboard-section">
+      <h2>Заявки родителей</h2>
+      <div id="center-leads" class="dashboard-users"><p class="loading-state">Загружаем заявки…</p></div>
+    </section>`;
+  }
+
+  async function loadCenterLeads(centerId) {
+    const box = document.getElementById("center-leads");
+    if (!box) return;
+    try {
+      const leads = (await api("/api/partner/leads")).filter(lead => lead.centerId === centerId);
+      box.innerHTML = leads.length
+        ? leads.map(lead => `<article class="dashboard-user-row">
+            <span><strong>${escapeHtml(lead.parentName)}</strong><small>${escapeHtml(lead.phone)} · ребёнок ${escapeHtml(lead.childAge)} лет</small></span>
+            <span><small>${escapeHtml(lead.course || "")}</small><small>${escapeHtml(lead.promoCode)} · ${escapeHtml(new Date(lead.createdAt).toLocaleDateString())}</small></span>
+            <small>${escapeHtml(lead.comment || "")}</small>
+            <select class="lead-status-select" data-lead-status="${escapeHtml(lead.id)}" aria-label="Статус заявки">
+              ${lead.status === "New" || lead.status === "Dispute" ? `<option value="" selected>${escapeHtml(leadStatusNames[lead.status])}</option>` : ""}
+              ${centerLeadStatuses.map(status => `<option value="${status}" ${status === lead.status ? "selected" : ""}>${escapeHtml(leadStatusNames[status])}</option>`).join("")}
+            </select>
+          </article>`).join("")
+        : `<div class="dashboard-empty">Заявок пока нет. Родитель получит SMS, когда вы измените статус заявки.</div>`;
+    } catch (error) {
+      box.innerHTML = `<p class="error-state">${escapeHtml(error.message)}</p>`;
+    }
+  }
+
   async function loadCenterManagement(centerId) {
     state.centerId = centerId;
+    try {
+      state.centers = await api("/api/center/overview");
+    } catch {
+      // профиль не критичен для остальных панелей
+    }
+    const current = (state.centers || []).find(center => center.id === centerId) || {};
     const root = document.getElementById("center-management");
-    root.innerHTML = `<div class="dashboard-grid">
+    root.innerHTML = `${centerProfilePanel(current)}<div class="dashboard-grid">
       <section class="dashboard-panel">
         <h2>Добавить учителя</h2>
         <p>Создайте аккаунт и сразу предоставьте доступ к ученикам центра.</p>
@@ -560,6 +638,7 @@
       </section>
     </div>
     <section id="center-results" class="dashboard-panel dashboard-section" hidden></section>`;
+    loadCenterLeads(centerId);
     try {
       const [teachers, students] = await Promise.all([
         api(`/api/center/${encodeURIComponent(centerId)}/teachers`),
@@ -737,6 +816,30 @@
         document.getElementById("parent-select-wrap").hidden = true;
         await loadManagedUsers();
         notify("Аккаунт создан.");
+      } else if (form.id === "center-profile-form") {
+        const price = String(data.get("minPrice") || "");
+        await api(`/api/center/${encodeURIComponent(state.centerId)}/profile`, {
+          method: "PUT",
+          body: JSON.stringify({
+            phone: data.get("phone"),
+            description: data.get("description"),
+            minPrice: price === "" ? null : Number(price),
+            telegramChatId: data.get("telegramChatId")
+          })
+        });
+        notify("Профиль центра сохранён.");
+        await loadCenterManagement(state.centerId);
+      } else if (form.id === "center-photo-form") {
+        const file = data.get("photo");
+        if (!(file instanceof File) || !file.size) throw new Error("Выберите файл с фотографией");
+        if (file.size > 3 * 1024 * 1024) throw new Error("Фото должно быть не больше 3 МБ");
+        const body = new FormData();
+        body.append("photo", file);
+        await api(`/api/center/${encodeURIComponent(state.centerId)}/photo`, { method: "POST", body });
+        notify("Фото загружено.");
+        await loadCenterManagement(state.centerId);
+      } else if (form.id === "user-search-form") {
+        await loadManagedUsers(1);
       } else if (form.id === "center-application-form") {
         const centerId = String(data.get("centerId") || "");
         await api("/api/center-applications", {
@@ -749,6 +852,7 @@
             address: centerId ? null : data.get("address"),
             landmark: centerId ? null : data.get("landmark"),
             age: centerId ? null : data.get("age"),
+            phone: centerId ? null : data.get("phone"),
             lat: centerId ? null : Number(data.get("lat")),
             lng: centerId ? null : Number(data.get("lng"))
           })
@@ -843,7 +947,14 @@
     const select = event.target;
     if (!(select instanceof HTMLSelectElement)) return;
     try {
-      if (select.id === "partner-center-select" && select.value) {
+      if (select.dataset.leadStatus && select.value) {
+        await api(`/api/partner/leads/${encodeURIComponent(select.dataset.leadStatus)}/status`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: select.value })
+        });
+        notify("Статус обновлён, родитель получит уведомление.");
+        await loadCenterLeads(state.centerId);
+      } else if (select.id === "partner-center-select" && select.value) {
         await loadCenterManagement(select.value);
       } else if (select.matches("[name=role]")) {
         document.getElementById("parent-select-wrap").hidden = select.value !== "Student";
@@ -917,6 +1028,12 @@
         });
         await loadCenterManagement(state.centerId);
         notify(button.dataset.approve === "true" ? "Учителю разрешён доступ." : "Запрос учителя отклонён.");
+      } else if (button.dataset.usersPage) {
+        await loadManagedUsers(Number(button.dataset.usersPage));
+      } else if (button.dataset.deletePhoto !== undefined) {
+        await api(`/api/center/${encodeURIComponent(state.centerId)}/photo`, { method: "DELETE" });
+        notify("Фото удалено.");
+        await loadCenterManagement(state.centerId);
       } else if (button.dataset.openTeacherCenter) {
         await loadTeacherStudents(button.dataset.openTeacherCenter);
       } else if (button.dataset.centerStudentResults) {

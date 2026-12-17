@@ -68,6 +68,21 @@ function renderCollections() {
   `).join("");
 }
 
+function pluralReviews(count) {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return "отзыв";
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "отзыва";
+  return "отзывов";
+}
+
+function ratingText(center) {
+  const count = Number(center.reviews) || 0;
+  return count
+    ? `<strong>${escapeHtml(Number(center.rating).toFixed(1))}</strong><span>(${count} ${pluralReviews(count)})</span>`
+    : `<span>Пока нет отзывов</span>`;
+}
+
 function renderCenters(centers = state.centers) {
   const grid = document.getElementById("centers-grid");
   if (!centers.length) {
@@ -92,7 +107,7 @@ function renderCenters(centers = state.centers) {
           <h3>${escapeHtml(center.name)}</h3>
           ${center.verified ? `<span class="verified" title="Проверенный центр"><span class="material-symbols-rounded">verified</span></span>` : ""}
         </div>
-        <div class="rating"><span class="material-symbols-rounded">star</span><strong>${escapeHtml(center.rating)}</strong><span>(${escapeHtml(center.reviews)} отзывов)</span></div>
+        <div class="rating"><span class="material-symbols-rounded">star</span>${ratingText(center)}</div>
         <p class="address"><span class="material-symbols-rounded">location_on</span>${escapeHtml([center.district, center.landmark].filter(Boolean).join(", "))}</p>
         <div class="course-line"><span>${escapeHtml(center.category)} · ${escapeHtml(center.age)}</span><strong>от ${escapeHtml(center.minPrice)} с.</strong></div>
         <div class="card-actions">
@@ -403,8 +418,14 @@ document.getElementById("lead-form").addEventListener("submit", async event => {
     document.getElementById("lead-form-view").hidden = true;
     document.getElementById("lead-success-view").hidden = false;
     document.getElementById("promo-code").textContent = result.promoCode;
-    // У центров пока нет контактного номера в базе: раньше кнопка вела на несуществующий номер.
-    document.getElementById("whatsapp-link").hidden = true;
+    // Кнопка WhatsApp ведёт на реальный номер центра; если центр его не указал — кнопки нет.
+    const whatsapp = document.getElementById("whatsapp-link");
+    const centerPhone = String(center?.phone || "").replace(/\D/g, "");
+    whatsapp.hidden = !centerPhone;
+    if (centerPhone) {
+      const text = encodeURIComponent(`Здравствуйте! Я записался(ась) через ILM на пробный урок. Мой промокод: ${result.promoCode}`);
+      whatsapp.href = `https://wa.me/${centerPhone}?text=${text}`;
+    }
   } catch (error) {
     alert(error.message);
   } finally {

@@ -665,3 +665,45 @@ html[data-color-scheme="dark"] .dashboard-form label { color: #c4cec7; }
   .dashboard-header-inner .login-button { margin-left: 0; padding: 0 10px; }
   .dashboard-user-row { grid-template-columns: 1fr; }
 }
+
+/* Контакты центра, отзывы */
+.detail-contacts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.detail-contacts a { width: auto; min-width: 170px; padding: 0 18px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; border-radius: 9px; font-weight: 800; text-decoration: none; }
+.detail-contacts .messenger-button { flex: 0 0 auto; }
+.detail-reviews { margin-top: 28px; padding: 28px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface, #fff); }
+.detail-reviews h2 { margin: 7px 0 18px; font: 800 24px/1.2 "Nunito", sans-serif; }
+.review-form { display: grid; gap: 12px; margin-bottom: 22px; padding: 18px; border-radius: 12px; background: #f4f6ef; }
+.review-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 700; }
+.review-form select, .review-form textarea { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+.review-card { padding: 14px 0; border-top: 1px solid var(--line); }
+.review-card:first-child { border-top: 0; }
+.review-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.review-card-head small { color: var(--muted); }
+.review-card p { margin: 8px 0 0; color: #4f5c55; line-height: 1.6; white-space: pre-line; }
+.review-stars { color: #e8ad29; letter-spacing: 1px; }
+.review-stars > span { color: #d6dbd2; }
+
+/* Кабинет центра: профиль, фото, заявки */
+.dashboard-photo { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.dashboard-photo img { width: 120px; height: 80px; object-fit: cover; border-radius: 10px; background: #e7ebe4; }
+.lead-status-select { min-width: 150px; }
+.pager { display: flex; align-items: center; gap: 12px; margin-top: 12px; color: var(--muted); font-size: 13px; }
+
+/* Список пользователей в кабинете администратора: колонки не перекрывают друг друга */
+.user-row { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) auto auto; align-items: start; gap: 12px 14px; }
+.user-row .user-name { min-width: 0; }
+.user-row .user-controls { display: grid; gap: 8px; min-width: 0; }
+.user-row .user-controls select { width: 100%; }
+.user-row .user-controls small { margin: 0; }
+.user-row .dashboard-actions { align-self: center; }
+.user-status { align-self: center; justify-self: start; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; white-space: nowrap; background: #e8f3e6; color: #2f6b3a; }
+.user-status.blocked { background: #f8e4e0; color: #a84132; }
+html[data-color-scheme="dark"] .user-status { background: #1f3326; color: #8fd19e; }
+html[data-color-scheme="dark"] .user-status.blocked { background: #3a2220; color: #f0a79a; }
+@media (max-width: 900px) {
+  .user-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .user-row .dashboard-actions { justify-content: start; }
+}
+@media (max-width: 560px) {
+  .user-row { grid-template-columns: 1fr; }
+}

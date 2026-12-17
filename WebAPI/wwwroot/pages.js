@@ -35,9 +35,37 @@ async function fetchJson(url, options) {
   const response = await fetch(url, options);
   if (!response.ok) {
     const detail = await response.text();
-    throw new Error(detail || `Ошибка запроса (${response.status})`);
+    let message = detail;
+    try {
+      message = JSON.parse(detail)?.message || detail;
+    } catch {
+      // ответ не JSON — показываем как есть
+    }
+    const error = new Error(message || `Ошибка запроса (${response.status})`);
+    error.status = response.status;
+    throw error;
   }
-  return response.json();
+  return response.status === 204 ? null : response.json();
+}
+
+function pluralReviews(count) {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return "отзыв";
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "отзыва";
+  return "отзывов";
+}
+
+function ratingText(center) {
+  const count = Number(center.reviews) || 0;
+  return count
+    ? `<strong>${escapeHtml(Number(center.rating).toFixed(1))}</strong><span>(${count} ${pluralReviews(count)})</span>`
+    : `<span>Пока нет отзывов</span>`;
+}
+
+function whatsappLink(phone, text) {
+  const digits = String(phone || "").replace(/\D/g, "");
+  return digits ? `https://wa.me/${digits}${text ? `?text=${encodeURIComponent(text)}` : ""}` : "";
 }
 
 function icon(name) {
@@ -116,7 +144,7 @@ function centerCard(center) {
         <h3>${escapeHtml(center.name)}</h3>
         ${center.verified ? `<span class="verified" title="Проверенный центр">${icon("verified")}</span>` : ""}
       </div>
-      <div class="rating">${icon("star")}<strong>${escapeHtml(center.rating)}</strong><span>(${escapeHtml(center.reviews)} отзывов)</span></div>
+      <div class="rating">${icon("star")}${ratingText(center)}</div>
       <p class="address">${icon("location_on")}${escapeHtml(address || "Душанбе")}</p>
       <div class="course-line"><span>${escapeHtml(center.category)}${center.age ? ` · ${escapeHtml(center.age)}` : ""}</span><strong>от ${escapeHtml(center.minPrice)} с.</strong></div>
       <div class="card-actions">
@@ -251,6 +279,66 @@ function renderFavoritesPage() {
     <section class="page-section">${renderCentersGrid(savedCenters, "Пока ничего не сохранено. Нажмите на сердечко в карточке центра, чтобы добавить его сюда.")}</section>`;
 }
 
+function reviewStars(rating) {
+  return `<span class="review-stars" aria-label="Оценка ${rating} из 5">${"★".repeat(rating)}<span>${"★".repeat(5 - rating)}</span></span>`;
+}
+
+async function loadReviews(center) {
+  const list = document.getElementById("reviews-list");
+  const formSlot = document.getElementById("review-form-slot");
+  if (!list || !formSlot) return;
+  try {
+    const data = await fetchJson(`/api/centers/${encodeURIComponent(center.id)}/reviews`);
+    const mine = data.items.find(item => item.mine);
+    list.innerHTML = data.items.length
+      ? data.items.map(item => `<article class="review-card">
+          <div class="review-card-head"><strong>${escapeHtml(item.author)}</strong>${reviewStars(item.rating)}
+            <small>${escapeHtml(new Date(item.createdAt).toLocaleDateString())}</small></div>
+          ${item.text ? `<p>${escapeHtml(item.text)}</p>` : ""}
+        </article>`).join("")
+      : `<p class="dashboard-empty">Отзывов пока нет. Их могут оставить родители, которые записывались в этот центр.</p>`;
+    formSlot.innerHTML = data.canReview ? `<form class="review-form" id="review-form">
+        <label>Ваша оценка
+          <select name="rating" required>${[5, 4, 3, 2, 1].map(value =>
+            `<option value="${value}" ${mine?.rating === value ? "selected" : ""}>${"★".repeat(value)} ${value}</option>`).join("")}
+          </select>
+        </label>
+        <label>Отзыв <small>(необязательно)</small><textarea name="text" rows="3" maxlength="1000" placeholder="Что понравилось, что можно улучшить">${escapeHtml(mine?.text || "")}</textarea></label>
+        <div class="card-actions">
+          <button class="submit-button" type="submit">${mine ? "Обновить отзыв" : "Оставить отзыв"}</button>
+          ${mine ? `<button class="secondary-card-button" type="button" id="review-delete">Удалить отзыв</button>` : ""}
+        </div>
+        <p class="form-feedback" id="review-feedback" role="status" aria-live="polite"></p>
+      </form>` : "";
+    const form = document.getElementById("review-form");
+    if (!form) return;
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const feedback = document.getElementById("review-feedback");
+      const values = new FormData(form);
+      try {
+        const saved = await fetchJson(`/api/centers/${encodeURIComponent(center.id)}/reviews/mine`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ rating: Number(values.get("rating")), text: values.get("text") })
+        });
+        center.rating = saved.centerRating;
+        center.reviews = saved.centerReviews;
+        await loadReviews(center);
+      } catch (error) {
+        feedback.className = "form-feedback error-feedback";
+        feedback.textContent = error.message;
+      }
+    });
+    document.getElementById("review-delete")?.addEventListener("click", async () => {
+      await fetchJson(`/api/centers/${encodeURIComponent(center.id)}/reviews/mine`, { method: "DELETE" });
+      await loadReviews(center);
+    });
+  } catch (error) {
+    list.innerHTML = `<p class="error-state">${escapeHtml(error.message)}</p>`;
+  }
+}
+
 function renderCenterPage() {
   const id = new URLSearchParams(window.location.search).get("id");
   const center = centers.find(item => String(item.id) === id);
@@ -272,7 +360,7 @@ function renderCenterPage() {
           <button class="favorite-button detail-favorite ${favorites.has(String(center.id)) ? "active" : ""}" data-favorite="${escapeHtml(center.id)}" aria-label="Добавить в избранное">${icon("favorite")}</button>
         </div>
         <div class="detail-facts">
-          <span>${icon("star")}<strong>${escapeHtml(center.rating)}</strong> (${escapeHtml(center.reviews)} отзывов)</span>
+          <span>${icon("star")}${ratingText(center)}</span>
           <span>${icon("location_on")}${escapeHtml(address || "Душанбе")}</span>
           ${center.age ? `<span>${icon("child_care")}Возраст: ${escapeHtml(center.age)}</span>` : ""}
           <span>${icon("payments")}от ${escapeHtml(center.minPrice)} с.</span>
@@ -282,6 +370,10 @@ function renderCenterPage() {
           ${center.discount ? `<span class="detail-tag">${icon("sell")} Скидка ${escapeHtml(center.discount)}%</span>` : ""}
         </div>
         <p class="detail-description">${escapeHtml(center.description || `Занятия по направлению «${center.category || "обучение"}» для детей в Душанбе. Оставьте заявку, чтобы узнать расписание и подробности.`)}</p>
+        ${center.phone ? `<div class="detail-contacts">
+          <a class="secondary-card-button" href="tel:${escapeHtml(center.phone)}">${icon("call")} ${escapeHtml(center.phone)}</a>
+          <a class="messenger-button whatsapp" href="${escapeHtml(whatsappLink(center.phone, `Здравствуйте! Пишу с ILM по поводу занятий в «${center.name}».`))}" target="_blank" rel="noopener">${icon("chat")} WhatsApp</a>
+        </div>` : ""}
       </div>
     </section>
     <section class="detail-booking" id="booking">
@@ -296,7 +388,13 @@ function renderCenterPage() {
         <button class="submit-button" type="submit">Отправить заявку ${icon("arrow_forward")}</button>
         <p class="form-feedback" id="booking-feedback" role="status" aria-live="polite"></p>
       </form>
+    </section>
+    <section class="detail-reviews" id="reviews">
+      <div class="detail-reviews-head"><div><span class="section-kicker">ОТЗЫВЫ</span><h2>Что говорят родители</h2></div></div>
+      <div id="review-form-slot"></div>
+      <div id="reviews-list"><p class="loading-state">Загружаем отзывы…</p></div>
     </section>`;
+  loadReviews(center);
   document.getElementById("booking-form").addEventListener("submit", async event => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -358,6 +456,7 @@ function renderCenterPage() {
       feedback.className = "form-feedback success-feedback";
       feedback.textContent = `Заявка отправлена! Ваш промокод: ${result.promoCode}`;
       form.reset();
+      loadReviews(center);
     } catch (error) {
       feedback.className = "form-feedback error-feedback";
       feedback.textContent = `Не удалось отправить заявку: ${error.message}`;

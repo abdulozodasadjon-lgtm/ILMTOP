@@ -46,6 +46,28 @@ PostgreSQL запускается в Docker-контейнере на порту
 
 При запуске в `Development` учётная запись из `SeedAdmin` получает роль `SuperAdmin`. Для production задайте `SeedAdmin__Role=SuperAdmin`, `SeedAdmin__FullName`, `SeedAdmin__Phone` и `SeedAdmin__Password` через защищённые переменные окружения/user-secrets. Не используйте development-учётные данные в production. Миграция базы применяется при старте API.
 
+## Возможности для центров и родителей
+
+- **Профиль центра** (кабинет владельца): телефон, цена, описание, фото (JPEG/PNG/WebP до 3 МБ, хранится в папке `Uploads:Path`, в Docker — volume `ilmtop-uploads`). Телефон показывается на странице центра и используется для кнопок «Позвонить» и WhatsApp.
+- **Отзывы и рейтинг**: отзыв оставляет родитель (или связанный ученик), у которого есть заявка в этот центр или подключённый к нему ребёнок. Один отзыв на центр, рейтинг и число отзывов пересчитываются автоматически.
+- **Статусы заявок**: владелец центра меняет статус (Подтверждена, Посетил, Не ответили, Отклонена) в кабинете; родителю уходит SMS.
+- **Уведомления**: о новой заявке центру приходит сообщение в Telegram (укажите `Notifications__TelegramBotToken` и в профиле центра — Telegram chat id). SMS сейчас пишутся в лог (`LoggingSmsSender`); чтобы отправлять настоящие, реализуйте `ISmsSender` для своего SMS-провайдера.
+- **Пагинация** в админских списках: параметры `?page=1&pageSize=50`, общее число — в заголовке `X-Total-Count`; в списке пользователей есть поиск `?search=`.
+- **Логи**: Serilog, в консоль и (вне Development) в `logs/ilmtop-.log` с ротацией по дням.
+
+## Администраторы
+
+Публичная регистрация не выдаёт `Admin`/`SuperAdmin`. Первого SuperAdmin создаёт `SeedAdmin` (см. выше). Дальше SuperAdmin в кабинете создаёт пользователей с любой ролью или меняет роль в списке пользователей; обычный пользователь может подать заявку на роль Admin, её одобряет SuperAdmin.
+
+## Тесты
+
+```powershell
+docker compose up -d --wait db
+dotnet test
+```
+
+Интеграционные тесты поднимают API на временной базе в PostgreSQL (адрес сервера — `ILMTOP_TEST_POSTGRES`, по умолчанию `localhost:5433` из docker compose) и удаляют её после прогона.
+
 ## API
 
 - `GET /api/health` — статус API и соединения с базой.
@@ -69,7 +91,11 @@ PostgreSQL запускается в Docker-контейнере на порту
 - `GET /api/parent/student-link-requests` и `PATCH /api/parent/student-link-requests/{studentId}` — подтверждение или отклонение связи родителем.
 - `GET /api/account/admin-application` и `POST /api/account/admin-application` — статус и заявка пользователя на роль Admin.
 - `GET /api/superadmin/admin-applications` и `PATCH /api/superadmin/admin-applications/{id}` — рассмотрение заявок на Admin (только SuperAdmin).
-- `GET /api/admin/leads` — все заявки (требуется роль SuperAdmin).
+- `GET /api/admin/leads` — все заявки (SuperAdmin, пагинация).
+- `GET /api/centers/{id}` — карточка центра; `GET /api/centers/{id}/reviews`, `PUT|DELETE /api/centers/{id}/reviews/mine` — отзывы.
+- `PUT /api/center/{id}/profile`, `POST|DELETE /api/center/{id}/photo` — профиль и фото центра (владелец).
+- `PATCH /api/partner/leads/{id}/status` — статус заявки (владелец центра); `GET /api/partner/leads?status=Confirmed`.
+- `DELETE /api/admin/reviews/{id}` — удалить отзыв (Admin/SuperAdmin).
 - `POST /api/admin/partners` — создать учётную запись партнёра (требуется роль SuperAdmin).
 - `PUT /api/admin/centers/{centerId}/owner` — назначить владельца центру (требуется роль SuperAdmin).
 
