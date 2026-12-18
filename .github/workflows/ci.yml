@@ -29,6 +29,18 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
       - name: Restore
         run: dotnet restore ILMTOP.tj.slnx
 
@@ -45,5 +57,3 @@ jobs:
             --project Infrastructure/Infrastructure.csproj \
             --startup-project WebAPI/WebAPI.csproj
 
-      - name: Check JavaScript syntax
-        run: for file in WebAPI/wwwroot/*.js; do node --check "$file"; done

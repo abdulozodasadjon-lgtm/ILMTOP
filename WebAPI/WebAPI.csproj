@@ -23,4 +23,26 @@
     <ProjectReference Include="..\Infrastructure\Infrastructure.csproj" />
   </ItemGroup>
 
+  <!-- Фронтенд (React) лежит в ../frontend и собирается Vite в wwwroot.
+       При обычной сборке он собирается, только если wwwroot ещё пуст; при publish — всегда.
+       Отключить: -p:SkipFrontendBuild=true (например, в Docker, где фронтенд собран отдельным этапом). -->
+  <PropertyGroup>
+    <FrontendRoot>$(MSBuildProjectDirectory)/../frontend</FrontendRoot>
+  </PropertyGroup>
+
+  <Target Name="BuildFrontendIfMissing" BeforeTargets="Build" Condition="'$(SkipFrontendBuild)' != 'true' And !Exists('$(MSBuildProjectDirectory)/wwwroot/index.html') And Exists('$(FrontendRoot)/package.json')">
+    <Message Importance="high" Text="Собираем фронтенд (npm ci и npm run build)…" />
+    <Exec Command="npm ci" WorkingDirectory="$(FrontendRoot)" Condition="!Exists('$(FrontendRoot)/node_modules')" />
+    <Exec Command="npm run build" WorkingDirectory="$(FrontendRoot)" />
+  </Target>
+
+  <Target Name="BuildFrontendForPublish" BeforeTargets="ComputeFilesToPublish" Condition="'$(SkipFrontendBuild)' != 'true' And Exists('$(FrontendRoot)/package.json')">
+    <Exec Command="npm ci" WorkingDirectory="$(FrontendRoot)" />
+    <Exec Command="npm run build" WorkingDirectory="$(FrontendRoot)" />
+    <ItemGroup>
+      <Content Remove="wwwroot/**" />
+      <Content Include="wwwroot/**" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
 </Project>

@@ -7,3 +7,7 @@ TestResults/
 logs/
 **/logs/
 WebAPI/uploads/
+
+# Сборка фронтенда (npm run build в папке frontend)
+WebAPI/wwwroot/
+frontend/node_modules/

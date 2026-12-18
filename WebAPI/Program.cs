@@ -7,6 +7,7 @@ using ILMTOP.Domain.Entities;
 using ILMTOP.Infrastructure;
 using ILMTOP.Infrastructure.Persistence;
 using ILMTOP.Infrastructure.Services;
+using ILMTOP.WebAPI;
 using ILMTOP.WebAPI.Endpoints;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics;
@@ -193,8 +194,8 @@ app.Use(async (context, next) =>
     headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(self)";
     headers["Content-Security-Policy"] =
         "default-src 'self'; " +
-        "script-src 'self' https://unpkg.com; " +
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; " +
+        "script-src 'self'; " +
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
         "font-src 'self' https://fonts.gstatic.com; " +
         "img-src 'self' data: blob: https:; " +
         "connect-src 'self'; " +
@@ -202,16 +203,31 @@ app.Use(async (context, next) =>
     await next();
 });
 
+// Старые адреса страниц (/catalog.html, /center.html?id=…) ведут на адреса React-приложения.
+app.Use(async (context, next) =>
+{
+    var path = context.Request.Path.Value ?? "";
+    if (context.Request.Method == HttpMethods.Get &&
+        LegacyPages.TryGetNewPath(path, context.Request.Query, out var newPath))
+    {
+        context.Response.Redirect(newPath, permanent: true);
+        return;
+    }
+    await next();
+});
+
 app.UseDefaultFiles();
-// HTML, CSS и JS браузер должен перепроверять при каждом открытии (ETag), иначе после обновления
-// кода у пользователя остаётся старая вёрстка из кэша.
+// Фронтенд собирается Vite в wwwroot (см. папку frontend). Файлы в /assets имеют хэш в имени,
+// поэтому их можно кэшировать навсегда; index.html браузер перепроверяет при каждом открытии.
 app.UseStaticFiles(new StaticFileOptions
 {
     OnPrepareResponse = context =>
     {
-        var extension = Path.GetExtension(context.File.Name);
-        if (extension is ".html" or ".css" or ".js")
-            context.Context.Response.Headers.CacheControl = "no-cache";
+        var headers = context.Context.Response.Headers;
+        if (context.Context.Request.Path.StartsWithSegments("/assets"))
+            headers.CacheControl = "public, max-age=31536000, immutable";
+        else
+            headers.CacheControl = "no-cache";
     }
 });
 // Загруженные фото центров лежат вне wwwroot, чтобы их можно было вынести на отдельный диск/volume.
@@ -255,6 +271,14 @@ app.MapCenterPortalEndpoints();
 app.MapAccountRequestEndpoints();
 app.MapUserAdministrationEndpoints();
 app.MapControlPanelEndpoints();
+
+// Неизвестный адрес API — честный 404, а не страница сайта.
+app.MapFallback("/api/{**path}", () => Results.NotFound(new { message = "Метод API не найден" }));
+// Все остальные адреса (/catalog, /center/abc, /dashboard…) открывает React-приложение.
+app.MapFallbackToFile("index.html", new StaticFileOptions
+{
+    OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache"
+});
 
 app.Run();
 
