@@ -16,6 +16,12 @@ document.addEventListener("error", event => {
   container.classList.add("image-unavailable");
 }, true);
 
+function pluralCenters(n) {
+  const count = Number(n) || 0, mod10 = count % 10, mod100 = count % 100;
+  const word = mod10 === 1 && mod100 !== 11 ? "центр" : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? "центра" : "центров";
+  return `${count} ${word}`;
+}
+
 function escapeHtml(value) {
   return String(value == null ? "" : value).replace(/[&<>"']/g, character => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
@@ -46,7 +52,7 @@ function renderCategories() {
   grid.innerHTML = state.categories.map(category => `
     <button class="category-card" data-category="${escapeHtml(category.name)}">
       <span class="category-icon"><span class="material-symbols-rounded">${escapeHtml(category.icon)}</span></span>
-      <span><strong>${escapeHtml(category.name)}</strong><small>${escapeHtml(category.count)} центров</small></span>
+      <span><strong>${escapeHtml(category.name)}</strong><small>${pluralCenters(category.count || 0)}</small></span>
     </button>
   `).join("");
   document.getElementById("category-list").innerHTML =
@@ -66,6 +72,21 @@ function renderCollections() {
       <span class="material-symbols-rounded">${item[2]}</span>
     </button>
   `).join("");
+}
+
+function pluralReviews(count) {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return "отзыв";
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "отзыва";
+  return "отзывов";
+}
+
+function ratingText(center) {
+  const count = Number(center.reviews) || 0;
+  return count
+    ? `<strong>${escapeHtml(Number(center.rating).toFixed(1))}</strong><span>(${count} ${pluralReviews(count)})</span>`
+    : `<span>Пока нет отзывов</span>`;
 }
 
 function renderCenters(centers = state.centers) {
@@ -92,7 +113,7 @@ function renderCenters(centers = state.centers) {
           <h3>${escapeHtml(center.name)}</h3>
           ${center.verified ? `<span class="verified" title="Проверенный центр"><span class="material-symbols-rounded">verified</span></span>` : ""}
         </div>
-        <div class="rating"><span class="material-symbols-rounded">star</span><strong>${escapeHtml(center.rating)}</strong><span>(${escapeHtml(center.reviews)} отзывов)</span></div>
+        <div class="rating"><span class="material-symbols-rounded">star</span>${ratingText(center)}</div>
         <p class="address"><span class="material-symbols-rounded">location_on</span>${escapeHtml([center.district, center.landmark].filter(Boolean).join(", "))}</p>
         <div class="course-line"><span>${escapeHtml(center.category)} · ${escapeHtml(center.age)}</span><strong>от ${escapeHtml(center.minPrice)} с.</strong></div>
         <div class="card-actions">
@@ -232,6 +253,8 @@ function setAuthMode(mode) {
   const isRegister = mode === "register";
   document.getElementById("auth-name-field").hidden = !isRegister;
   document.getElementById("auth-role-field").hidden = !isRegister;
+  document.getElementById("auth-details-field").hidden = !isRegister;
+  document.getElementById("auth-birth-date").max = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   document.getElementById("auth-name").required = isRegister;
   document.getElementById("auth-title").textContent = isRegister ? "Создать аккаунт" : "Войти в аккаунт";
   document.getElementById("auth-submit").textContent = isRegister ? "Зарегистрироваться" : "Войти";
@@ -310,7 +333,11 @@ document.getElementById("auth-form").addEventListener("submit", async event => {
         fullName: document.getElementById("auth-name").value,
         phone: document.getElementById("auth-phone").value,
         password: document.getElementById("auth-password").value,
-        ...(isRegister ? { role: document.getElementById("auth-role").value } : {})
+        ...(isRegister ? {
+          role: document.getElementById("auth-role").value,
+          gender: document.getElementById("auth-gender").value || null,
+          birthDate: document.getElementById("auth-birth-date").value || null
+        } : {})
       })
     });
     const result = await response.json();
@@ -403,8 +430,14 @@ document.getElementById("lead-form").addEventListener("submit", async event => {
     document.getElementById("lead-form-view").hidden = true;
     document.getElementById("lead-success-view").hidden = false;
     document.getElementById("promo-code").textContent = result.promoCode;
-    // У центров пока нет контактного номера в базе: раньше кнопка вела на несуществующий номер.
-    document.getElementById("whatsapp-link").hidden = true;
+    // Кнопка WhatsApp ведёт на реальный номер центра; если центр его не указал — кнопки нет.
+    const whatsapp = document.getElementById("whatsapp-link");
+    const centerPhone = String(center?.phone || "").replace(/\D/g, "");
+    whatsapp.hidden = !centerPhone;
+    if (centerPhone) {
+      const text = encodeURIComponent(`Здравствуйте! Я записался(ась) через ILM на пробный урок. Мой промокод: ${result.promoCode}`);
+      whatsapp.href = `https://wa.me/${centerPhone}?text=${text}`;
+    }
   } catch (error) {
     alert(error.message);
   } finally {

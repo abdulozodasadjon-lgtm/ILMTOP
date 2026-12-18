@@ -13,12 +13,6 @@ internal sealed class InMemoryUserRepository : IUserRepository
     public Task<AppUser?> FindByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         Task.FromResult(Users.SingleOrDefault(user => user.Id == id));
 
-    public Task<IReadOnlyCollection<AppUser>> GetAllAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyCollection<AppUser>>(Users.ToArray());
-
-    public Task<IReadOnlyCollection<AppUser>> GetForParentAsync(Guid parentId, CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyCollection<AppUser>>(Users.Where(user => user.ParentId == parentId).ToArray());
-
     public Task<int> CountActiveByRoleAsync(UserRole role, CancellationToken cancellationToken = default) =>
         Task.FromResult(Users.Count(user => user.Role == role && user.IsActive));
 

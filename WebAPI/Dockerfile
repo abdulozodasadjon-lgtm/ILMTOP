@@ -8,5 +8,8 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 ENV ASPNETCORE_HTTP_PORTS=8080
 COPY --from=build /app/publish .
+# Папки для фото и логов принадлежат непривилегированному пользователю, от которого работает API.
+RUN mkdir -p /app/uploads /app/logs && chown app:app /app/uploads /app/logs
+USER app
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "WebAPI.dll"]

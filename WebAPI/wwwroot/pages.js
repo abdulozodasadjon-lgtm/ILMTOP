@@ -2,6 +2,12 @@ const pageName = document.body.dataset.page;
 const pageContent = document.getElementById("page-content");
 const favoriteKey = "ilm-favorites";
 
+function pluralCenters(n) {
+  const count = Number(n) || 0, mod10 = count % 10, mod100 = count % 100;
+  const word = mod10 === 1 && mod100 !== 11 ? "центр" : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? "центра" : "центров";
+  return `${count} ${word}`;
+}
+
 function escapeHtml(value) {
   return String(value == null ? "" : value).replace(/[&<>"']/g, character => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
@@ -35,9 +41,37 @@ async function fetchJson(url, options) {
   const response = await fetch(url, options);
   if (!response.ok) {
     const detail = await response.text();
-    throw new Error(detail || `Ошибка запроса (${response.status})`);
+    let message = detail;
+    try {
+      message = JSON.parse(detail)?.message || detail;
+    } catch {
+      // ответ не JSON — показываем как есть
+    }
+    const error = new Error(message || `Ошибка запроса (${response.status})`);
+    error.status = response.status;
+    throw error;
   }
-  return response.json();
+  return response.status === 204 ? null : response.json();
+}
+
+function pluralReviews(count) {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return "отзыв";
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "отзыва";
+  return "отзывов";
+}
+
+function ratingText(center) {
+  const count = Number(center.reviews) || 0;
+  return count
+    ? `<strong>${escapeHtml(Number(center.rating).toFixed(1))}</strong><span>(${count} ${pluralReviews(count)})</span>`
+    : `<span>Пока нет отзывов</span>`;
+}
+
+function whatsappLink(phone, text) {
+  const digits = String(phone || "").replace(/\D/g, "");
+  return digits ? `https://wa.me/${digits}${text ? `?text=${encodeURIComponent(text)}` : ""}` : "";
 }
 
 function icon(name) {
@@ -116,7 +150,7 @@ function centerCard(center) {
         <h3>${escapeHtml(center.name)}</h3>
         ${center.verified ? `<span class="verified" title="Проверенный центр">${icon("verified")}</span>` : ""}
       </div>
-      <div class="rating">${icon("star")}<strong>${escapeHtml(center.rating)}</strong><span>(${escapeHtml(center.reviews)} отзывов)</span></div>
+      <div class="rating">${icon("star")}${ratingText(center)}</div>
       <p class="address">${icon("location_on")}${escapeHtml(address || "Душанбе")}</p>
       <div class="course-line"><span>${escapeHtml(center.category)}${center.age ? ` · ${escapeHtml(center.age)}` : ""}</span><strong>от ${escapeHtml(center.minPrice)} с.</strong></div>
       <div class="card-actions">
@@ -160,7 +194,7 @@ function renderCategoryPage() {
       <div class="page-category-grid">${categories.map(category => `
         <a class="category-card" href="/catalog.html?category=${encodeURIComponent(category.name)}">
           <span class="category-icon">${icon(category.icon || "category")}</span>
-          <span><strong>${escapeHtml(category.name)}</strong><small>${escapeHtml(category.count || 0)} центров</small></span>
+          <span><strong>${escapeHtml(category.name)}</strong><small>${pluralCenters(category.count || 0)}</small></span>
           ${icon("arrow_forward")}
         </a>`).join("")}</div>
     </section>
@@ -193,7 +227,7 @@ function renderCatalogPage() {
       <button class="filter-button" type="submit">${icon("search")} Найти</button>
     </form>
     <section class="page-section catalog-results">
-      <div class="section-heading"><div><span class="section-kicker">ВЫБИРАЙТЕ СВОЁ</span><h2>Учебные центры</h2></div><span class="result-count" id="result-count">${centers.length} центров</span></div>
+      <div class="section-heading"><div><span class="section-kicker">ВЫБИРАЙТЕ СВОЁ</span><h2>Учебные центры</h2></div><span class="result-count" id="result-count">${pluralCenters(centers.length)}</span></div>
       <div id="catalog-grid">${renderCentersGrid(centers, "По вашему запросу ничего не найдено.")}</div>
     </section>`;
   document.getElementById("catalog-filters").addEventListener("submit", async event => {
@@ -212,7 +246,7 @@ function renderCatalogPage() {
       await loadCenters(query.toString());
       centers = sortCenters(centers, document.getElementById("catalog-sort").value);
       grid.innerHTML = renderCentersGrid(centers, "По вашему запросу ничего не найдено.");
-      document.getElementById("result-count").textContent = `${centers.length} центров`;
+      document.getElementById("result-count").textContent = pluralCenters(centers.length);
     } catch (error) {
       grid.innerHTML = `<p class="error-state">${escapeHtml(error.message)}. Обновите страницу и попробуйте снова.</p>`;
     }
@@ -251,6 +285,66 @@ function renderFavoritesPage() {
     <section class="page-section">${renderCentersGrid(savedCenters, "Пока ничего не сохранено. Нажмите на сердечко в карточке центра, чтобы добавить его сюда.")}</section>`;
 }
 
+function reviewStars(rating) {
+  return `<span class="review-stars" aria-label="Оценка ${rating} из 5">${"★".repeat(rating)}<span>${"★".repeat(5 - rating)}</span></span>`;
+}
+
+async function loadReviews(center) {
+  const list = document.getElementById("reviews-list");
+  const formSlot = document.getElementById("review-form-slot");
+  if (!list || !formSlot) return;
+  try {
+    const data = await fetchJson(`/api/centers/${encodeURIComponent(center.id)}/reviews`);
+    const mine = data.items.find(item => item.mine);
+    list.innerHTML = data.items.length
+      ? data.items.map(item => `<article class="review-card">
+          <div class="review-card-head"><strong>${escapeHtml(item.author)}</strong>${reviewStars(item.rating)}
+            <small>${escapeHtml(new Date(item.createdAt).toLocaleDateString())}</small></div>
+          ${item.text ? `<p>${escapeHtml(item.text)}</p>` : ""}
+        </article>`).join("")
+      : `<p class="dashboard-empty">Отзывов пока нет. Их могут оставить родители, которые записывались в этот центр.</p>`;
+    formSlot.innerHTML = data.canReview ? `<form class="review-form" id="review-form">
+        <label>Ваша оценка
+          <select name="rating" required>${[5, 4, 3, 2, 1].map(value =>
+            `<option value="${value}" ${mine?.rating === value ? "selected" : ""}>${"★".repeat(value)} ${value}</option>`).join("")}
+          </select>
+        </label>
+        <label>Отзыв <small>(необязательно)</small><textarea name="text" rows="3" maxlength="1000" placeholder="Что понравилось, что можно улучшить">${escapeHtml(mine?.text || "")}</textarea></label>
+        <div class="card-actions">
+          <button class="submit-button" type="submit">${mine ? "Обновить отзыв" : "Оставить отзыв"}</button>
+          ${mine ? `<button class="secondary-card-button" type="button" id="review-delete">Удалить отзыв</button>` : ""}
+        </div>
+        <p class="form-feedback" id="review-feedback" role="status" aria-live="polite"></p>
+      </form>` : "";
+    const form = document.getElementById("review-form");
+    if (!form) return;
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const feedback = document.getElementById("review-feedback");
+      const values = new FormData(form);
+      try {
+        const saved = await fetchJson(`/api/centers/${encodeURIComponent(center.id)}/reviews/mine`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ rating: Number(values.get("rating")), text: values.get("text") })
+        });
+        center.rating = saved.centerRating;
+        center.reviews = saved.centerReviews;
+        await loadReviews(center);
+      } catch (error) {
+        feedback.className = "form-feedback error-feedback";
+        feedback.textContent = error.message;
+      }
+    });
+    document.getElementById("review-delete")?.addEventListener("click", async () => {
+      await fetchJson(`/api/centers/${encodeURIComponent(center.id)}/reviews/mine`, { method: "DELETE" });
+      await loadReviews(center);
+    });
+  } catch (error) {
+    list.innerHTML = `<p class="error-state">${escapeHtml(error.message)}</p>`;
+  }
+}
+
 function renderCenterPage() {
   const id = new URLSearchParams(window.location.search).get("id");
   const center = centers.find(item => String(item.id) === id);
@@ -272,7 +366,7 @@ function renderCenterPage() {
           <button class="favorite-button detail-favorite ${favorites.has(String(center.id)) ? "active" : ""}" data-favorite="${escapeHtml(center.id)}" aria-label="Добавить в избранное">${icon("favorite")}</button>
         </div>
         <div class="detail-facts">
-          <span>${icon("star")}<strong>${escapeHtml(center.rating)}</strong> (${escapeHtml(center.reviews)} отзывов)</span>
+          <span>${icon("star")}${ratingText(center)}</span>
           <span>${icon("location_on")}${escapeHtml(address || "Душанбе")}</span>
           ${center.age ? `<span>${icon("child_care")}Возраст: ${escapeHtml(center.age)}</span>` : ""}
           <span>${icon("payments")}от ${escapeHtml(center.minPrice)} с.</span>
@@ -282,6 +376,10 @@ function renderCenterPage() {
           ${center.discount ? `<span class="detail-tag">${icon("sell")} Скидка ${escapeHtml(center.discount)}%</span>` : ""}
         </div>
         <p class="detail-description">${escapeHtml(center.description || `Занятия по направлению «${center.category || "обучение"}» для детей в Душанбе. Оставьте заявку, чтобы узнать расписание и подробности.`)}</p>
+        ${center.phone ? `<div class="detail-contacts">
+          <a class="secondary-card-button" href="tel:${escapeHtml(center.phone)}">${icon("call")} ${escapeHtml(center.phone)}</a>
+          <a class="messenger-button whatsapp" href="${escapeHtml(whatsappLink(center.phone, `Здравствуйте! Пишу с ILM по поводу занятий в «${center.name}».`))}" target="_blank" rel="noopener">${icon("chat")} WhatsApp</a>
+        </div>` : ""}
       </div>
     </section>
     <section class="detail-booking" id="booking">
@@ -296,7 +394,13 @@ function renderCenterPage() {
         <button class="submit-button" type="submit">Отправить заявку ${icon("arrow_forward")}</button>
         <p class="form-feedback" id="booking-feedback" role="status" aria-live="polite"></p>
       </form>
+    </section>
+    <section class="detail-reviews" id="reviews">
+      <div class="detail-reviews-head"><div><span class="section-kicker">ОТЗЫВЫ</span><h2>Что говорят родители</h2></div></div>
+      <div id="review-form-slot"></div>
+      <div id="reviews-list"><p class="loading-state">Загружаем отзывы…</p></div>
     </section>`;
+  loadReviews(center);
   document.getElementById("booking-form").addEventListener("submit", async event => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -358,6 +462,7 @@ function renderCenterPage() {
       feedback.className = "form-feedback success-feedback";
       feedback.textContent = `Заявка отправлена! Ваш промокод: ${result.promoCode}`;
       form.reset();
+      loadReviews(center);
     } catch (error) {
       feedback.className = "form-feedback error-feedback";
       feedback.textContent = `Не удалось отправить заявку: ${error.message}`;
@@ -382,6 +487,16 @@ function renderProfilePage() {
           <button class="remove-avatar-button" id="remove-avatar" type="button">Удалить фото</button>
         </div>
         <div class="account-status" id="account-status">Проверяем аккаунт…</div>
+        <form class="account-details-form" id="account-details-form" hidden>
+          <span class="section-kicker">ЛИЧНЫЕ ДАННЫЕ</span>
+          <label class="profile-field">Имя и фамилия<input name="fullName" required maxlength="120" autocomplete="name"></label>
+          <label class="profile-field">Пол
+            <select name="gender"><option value="">Не указан</option><option value="Male">Мужской</option><option value="Female">Женский</option></select>
+          </label>
+          <label class="profile-field">Дата рождения<input name="birthDate" type="date"><small id="account-age"></small></label>
+          <button class="submit-button" type="submit">Сохранить данные</button>
+          <p class="form-feedback" id="account-details-feedback" role="status" aria-live="polite"></p>
+        </form>
       </div>
       <form class="profile-settings" id="profile-form">
         <label class="profile-field">Имя для отображения
@@ -560,6 +675,51 @@ function renderProfilePage() {
     showFeedback(saved ? "Настройки сохранены" : "Не удалось сохранить настройки. Проверьте свободное место в браузере.", !saved);
   });
 
+  const detailsForm = document.getElementById("account-details-form");
+  const detailsFeedback = document.getElementById("account-details-feedback");
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  detailsForm.elements.birthDate.max = today;
+
+  function showAge(birthDate) {
+    const label = document.getElementById("account-age");
+    if (!birthDate) { label.textContent = ""; return; }
+    const [year, month, day] = birthDate.split("-").map(Number);
+    const now = new Date();
+    let age = now.getFullYear() - year;
+    if (now.getMonth() + 1 < month || (now.getMonth() + 1 === month && now.getDate() < day)) age--;
+    const mod10 = age % 10, mod100 = age % 100;
+    label.textContent = age >= 0 ? `Возраст: ${age} ${mod10 === 1 && mod100 !== 11 ? "год" : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? "года" : "лет"}` : "";
+  }
+
+  function fillAccountDetails(account) {
+    detailsForm.elements.fullName.value = account.fullName || "";
+    detailsForm.elements.gender.value = account.gender === "Male" || account.gender === "Female" ? account.gender : "";
+    detailsForm.elements.birthDate.value = account.birthDate || "";
+    showAge(account.birthDate);
+    detailsForm.hidden = false;
+  }
+
+  detailsForm.elements.birthDate.addEventListener("change", event => showAge(event.target.value));
+  detailsForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const data = new FormData(detailsForm);
+    try {
+      const response = await fetch("/api/account/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fullName: data.get("fullName"), gender: data.get("gender") || null, birthDate: data.get("birthDate") || null })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.message || `Не удалось сохранить (${response.status})`);
+      fillAccountDetails(result);
+      detailsFeedback.textContent = "Данные сохранены";
+      detailsFeedback.className = "form-feedback success-feedback";
+    } catch (error) {
+      detailsFeedback.textContent = error.message;
+      detailsFeedback.className = "form-feedback error-feedback";
+    }
+  });
+
   const status = document.getElementById("account-status");
   fetch("/api/auth/me")
     .then(async response => {
@@ -569,8 +729,9 @@ function renderProfilePage() {
       }
       if (!response.ok) throw new Error(`Ошибка проверки аккаунта (${response.status})`);
       const account = await response.json();
+      fillAccountDetails(account);
       const displayName = preferences.displayName || account.fullName;
-      status.innerHTML = `<span class="section-kicker">АККАУНТ ILM</span><strong>${escapeHtml(displayName || "Пользователь")}</strong><small>${escapeHtml(account.phone || "")}</small><p>Имя в аккаунте не меняется — здесь можно настроить только отображение на этом устройстве.</p><a class="filter-button" href="/dashboard.html">Открыть личный кабинет</a><button class="text-button profile-logout" type="button" id="profile-logout">Выйти</button>`;
+      status.innerHTML = `<span class="section-kicker">АККАУНТ ILM</span><strong>${escapeHtml(displayName || "Пользователь")}</strong><small>${escapeHtml(account.phone || "")}</small><p>Имя, пол и дату рождения можно изменить ниже, в блоке «Личные данные».</p><a class="filter-button" href="/dashboard.html">Открыть личный кабинет</a><button class="text-button profile-logout" type="button" id="profile-logout">Выйти</button>`;
       document.getElementById("profile-logout").addEventListener("click", async () => {
         const logout = await fetch("/api/auth/logout", { method: "POST" });
         if (!logout.ok) {

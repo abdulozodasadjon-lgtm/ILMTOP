@@ -5,4 +5,6 @@ public sealed record CreateManagedUserRequest(
     string Phone,
     string Password,
     string Role,
-    Guid? ParentId);
+    Guid? ParentId,
+    string? Gender = null,
+    DateOnly? BirthDate = null);

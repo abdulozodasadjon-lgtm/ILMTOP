@@ -36,11 +36,18 @@ public sealed class CatalogRepository(AppDbContext dbContext) : ICatalogReposito
         if (filter.ChildAge is int age)
             query = query.Where(x => x.AgeMin <= age && x.AgeMax >= age);
 
-        return await query.OrderByDescending(x => x.Rating).ToArrayAsync(cancellationToken);
+        return await query
+            .OrderByDescending(x => x.Rating)
+            .ThenByDescending(x => x.Reviews)
+            .ThenBy(x => x.Name)
+            .ToArrayAsync(cancellationToken);
     }
 
     private static string EscapeLikePattern(string value) =>
         value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+
+    public Task<EducationCenter?> FindAsync(string centerId, CancellationToken cancellationToken = default) =>
+        dbContext.Centers.AsNoTracking().SingleOrDefaultAsync(x => x.Id == centerId, cancellationToken);
 
     public Task<bool> CenterExistsAsync(string centerId, CancellationToken cancellationToken = default) =>
         dbContext.Centers.AnyAsync(x => x.Id == centerId, cancellationToken);

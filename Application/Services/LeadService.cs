@@ -25,11 +25,7 @@ public sealed class LeadService(ILeadRepository repository, ICatalogRepository c
         if (!await catalog.CenterExistsAsync(request.CenterId, cancellationToken))
             throw new ArgumentException("Учебный центр не найден");
 
-        var phoneDigits = new string(request.Phone.Where(char.IsDigit).ToArray());
-        if (phoneDigits.Length == 9)
-            phoneDigits = "992" + phoneDigits;
-        if (!phoneDigits.StartsWith("992", StringComparison.Ordinal) || phoneDigits.Length != 12)
-            throw new ArgumentException("Введите номер в формате +992XXXXXXXXX");
+        var phone = PhoneNumber.Normalize(request.Phone);
 
         var lead = new Lead
         {
@@ -38,7 +34,7 @@ public sealed class LeadService(ILeadRepository repository, ICatalogRepository c
             Course = request.Course?.Trim() ?? string.Empty,
             ParentName = request.ParentName.Trim(),
             ChildAge = request.ChildAge,
-            Phone = "+" + phoneDigits,
+            Phone = phone,
             Comment = request.Comment,
             PromoCode = await GenerateUniquePromoCodeAsync(cancellationToken)
         };

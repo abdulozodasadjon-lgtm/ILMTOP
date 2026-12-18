@@ -17,15 +17,6 @@ internal sealed class InMemoryLeadRepository : ILeadRepository
         Leads.Add(lead);
         return Task.FromResult(lead);
     }
-
-    public Task<IReadOnlyCollection<Lead>> GetAllAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyCollection<Lead>>(Leads.ToArray());
-
-    public Task<IReadOnlyCollection<Lead>> GetForPartnerAsync(Guid partnerId, CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyCollection<Lead>>([]);
-
-    public Task<IReadOnlyCollection<Lead>> GetForParentAsync(Guid parentId, CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyCollection<Lead>>(Leads.Where(lead => lead.ParentId == parentId).ToArray());
 }
 
 internal sealed class FakeCatalogRepository(params string[] centerIds) : ICatalogRepository
@@ -35,6 +26,9 @@ internal sealed class FakeCatalogRepository(params string[] centerIds) : ICatalo
 
     public Task<IReadOnlyCollection<EducationCenter>> SearchAsync(CenterFilter filter, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyCollection<EducationCenter>>([]);
+
+    public Task<EducationCenter?> FindAsync(string centerId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<EducationCenter?>(null);
 
     public Task<bool> CenterExistsAsync(string centerId, CancellationToken cancellationToken = default) =>
         Task.FromResult(centerIds.Contains(centerId));

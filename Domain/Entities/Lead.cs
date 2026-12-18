@@ -14,5 +14,17 @@ public sealed class Lead
     public LeadStatus Status { get; private set; } = LeadStatus.New;
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 
-    public void ConfirmVisit() => Status = LeadStatus.Visited;
+    public DateTimeOffset? StatusChangedAt { get; private set; }
+
+    /// <summary>Статусы, которые может выставить центр. Dispute оставлен для администратора.</summary>
+    public static readonly LeadStatus[] CenterSettableStatuses =
+        [LeadStatus.Confirmed, LeadStatus.Visited, LeadStatus.NoAnswer, LeadStatus.Rejected];
+
+    public void ChangeStatus(LeadStatus status)
+    {
+        if (!Enum.IsDefined(status))
+            throw new ArgumentException("Неизвестный статус заявки");
+        Status = status;
+        StatusChangedAt = DateTimeOffset.UtcNow;
+    }
 }

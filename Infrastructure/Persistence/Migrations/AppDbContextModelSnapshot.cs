@@ -68,6 +68,9 @@ namespace Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateOnly?>("BirthDate")
+                        .HasColumnType("date");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -75,6 +78,13 @@ namespace Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Gender")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasDefaultValue("Unspecified");
 
                     b.Property<bool>("IsActive")
                         .ValueGeneratedOnAdd()
@@ -267,6 +277,10 @@ namespace Infrastructure.Persistence.Migrations
                         .HasMaxLength(180)
                         .HasColumnType("character varying(180)");
 
+                    b.Property<string>("ProposedPhone")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<string>("ReviewNote")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
@@ -377,6 +391,10 @@ namespace Infrastructure.Persistence.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
                     b.Property<int>("Discount")
                         .HasColumnType("integer");
 
@@ -390,7 +408,8 @@ namespace Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Image")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<string>("Landmark")
                         .IsRequired()
@@ -414,11 +433,19 @@ namespace Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("OwnerId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Phone")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<double>("Rating")
                         .HasColumnType("double precision");
 
                     b.Property<int>("Reviews")
                         .HasColumnType("integer");
+
+                    b.Property<string>("TelegramChatId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<bool>("Verified")
                         .HasColumnType("boolean");
@@ -451,8 +478,8 @@ namespace Infrastructure.Persistence.Migrations
                             Lng = 68.790000000000006,
                             MinPrice = 250m,
                             Name = "Smart Kids",
-                            Rating = 4.9000000000000004,
-                            Reviews = 124,
+                            Rating = 0.0,
+                            Reviews = 0,
                             Verified = true
                         },
                         new
@@ -472,8 +499,8 @@ namespace Infrastructure.Persistence.Migrations
                             Lng = 68.778000000000006,
                             MinPrice = 380m,
                             Name = "Avicenna Education",
-                            Rating = 4.7999999999999998,
-                            Reviews = 96,
+                            Rating = 0.0,
+                            Reviews = 0,
                             Verified = true
                         },
                         new
@@ -493,8 +520,8 @@ namespace Infrastructure.Persistence.Migrations
                             Lng = 68.820999999999998,
                             MinPrice = 300m,
                             Name = "Arena Football",
-                            Rating = 4.7000000000000002,
-                            Reviews = 87,
+                            Rating = 0.0,
+                            Reviews = 0,
                             Verified = true
                         },
                         new
@@ -514,8 +541,8 @@ namespace Infrastructure.Persistence.Migrations
                             Lng = 68.754999999999995,
                             MinPrice = 220m,
                             Name = "Art House",
-                            Rating = 4.9000000000000004,
-                            Reviews = 63,
+                            Rating = 0.0,
+                            Reviews = 0,
                             Verified = false
                         },
                         new
@@ -535,8 +562,8 @@ namespace Infrastructure.Persistence.Migrations
                             Lng = 68.799999999999997,
                             MinPrice = 450m,
                             Name = "NCT Academy",
-                            Rating = 4.7999999999999998,
-                            Reviews = 112,
+                            Rating = 0.0,
+                            Reviews = 0,
                             Verified = true
                         },
                         new
@@ -556,8 +583,8 @@ namespace Infrastructure.Persistence.Migrations
                             Lng = 68.768000000000001,
                             MinPrice = 320m,
                             Name = "Aqua Stars",
-                            Rating = 4.5999999999999996,
-                            Reviews = 54,
+                            Rating = 0.0,
+                            Reviews = 0,
                             Verified = true
                         });
                 });
@@ -611,6 +638,9 @@ namespace Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<DateTimeOffset?>("StatusChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CenterId");
@@ -623,6 +653,48 @@ namespace Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("Leads");
+                });
+
+            modelBuilder.Entity("ILMTOP.Domain.Entities.Review", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AuthorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CenterId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorId");
+
+                    b.HasIndex("CenterId", "AuthorId")
+                        .IsUnique();
+
+                    b.HasIndex("CenterId", "CreatedAt");
+
+                    b.ToTable("Reviews", t =>
+                        {
+                            t.HasCheckConstraint("CK_Reviews_Rating", "\"Rating\" BETWEEN 1 AND 5");
+                        });
                 });
 
             modelBuilder.Entity("ILMTOP.Domain.Entities.StudentParentRequest", b =>
@@ -800,6 +872,21 @@ namespace Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("ParentId")
                         .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("ILMTOP.Domain.Entities.Review", b =>
+                {
+                    b.HasOne("ILMTOP.Domain.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("AuthorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ILMTOP.Domain.Entities.EducationCenter", null)
+                        .WithMany()
+                        .HasForeignKey("CenterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ILMTOP.Domain.Entities.StudentParentRequest", b =>

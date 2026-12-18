@@ -11,6 +11,7 @@ public sealed class CenterApplication
     public string? ProposedAddress { get; init; }
     public string? ProposedLandmark { get; init; }
     public string? ProposedAge { get; init; }
+    public string? ProposedPhone { get; init; }
     public double ProposedLat { get; init; } = 38.5598;
     public double ProposedLng { get; init; } = 68.7870;
     public CenterRequestStatus Status { get; set; } = CenterRequestStatus.Pending;
