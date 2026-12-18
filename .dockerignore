@@ -8,3 +8,5 @@
 *.suo
 **/logs
 **/uploads
+**/node_modules
+WebAPI/wwwroot
