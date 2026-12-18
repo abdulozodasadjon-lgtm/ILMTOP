@@ -254,6 +254,7 @@ app.MapLeadEndpoints();
 app.MapCenterPortalEndpoints();
 app.MapAccountRequestEndpoints();
 app.MapUserAdministrationEndpoints();
+app.MapControlPanelEndpoints();
 
 app.Run();
 
