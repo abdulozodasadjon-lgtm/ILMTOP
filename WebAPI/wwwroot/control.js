@@ -33,6 +33,11 @@
     return new Date(value).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
   }
 
+  function years(n) {
+    const mod10 = n % 10, mod100 = n % 100;
+    return `${n} ${mod10 === 1 && mod100 !== 11 ? "год" : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? "года" : "лет"}`;
+  }
+
   function formatDay(value) {
     const [year, month, day] = String(value).split("-").map(Number);
     return new Date(year, month - 1, day).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
@@ -250,7 +255,7 @@
             <td>${escapeHtml(formatDate(lead.createdAt))}</td>
             <td><a href="/center.html?id=${encodeURIComponent(lead.centerId)}">${escapeHtml(lead.centerName || lead.centerId)}</a><small>${escapeHtml(lead.course)}</small></td>
             <td>${escapeHtml(lead.parentName)}<small>${escapeHtml(lead.phone)}</small></td>
-            <td>${lead.childAge ? `${lead.childAge} лет` : "—"}</td>
+            <td>${lead.childAge ? years(lead.childAge) : "—"}</td>
             <td><code>${escapeHtml(lead.promoCode)}</code></td>
             <td><span class="status-pill status-${escapeHtml(lead.status)}">${escapeHtml(statusNames[lead.status] || lead.status)}</span>${lead.statusChangedAt ? `<small>${escapeHtml(formatDate(lead.statusChangedAt))}</small>` : ""}</td>
           </tr>`).join("")}</tbody></table></div>` : `<div class="dashboard-empty">Заявок не найдено.</div>`}
