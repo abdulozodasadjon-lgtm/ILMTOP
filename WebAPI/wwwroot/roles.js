@@ -413,6 +413,7 @@
       user.role === "SuperAdmin" ? "Управление системой" : "Ученики и родители",
       user.role === "SuperAdmin" ? "Управляйте аккаунтами и результатами всех ролей." : "Создавайте аккаунты, связывайте детей с родителями и ведите оценки."
     )}
+      <a class="control-link" href="/control.html"><span class="material-symbols-rounded" aria-hidden="true">monitoring</span><span><strong>Панель контроля</strong><small>Статистика, центры, заявки и отзывы</small></span><span class="material-symbols-rounded" aria-hidden="true">chevron_right</span></a>
       <div id="dashboard-notice" class="dashboard-notice" role="status" hidden></div>
       <div class="dashboard-grid">
         ${renderCreateUserForm()}

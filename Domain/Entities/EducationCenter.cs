@@ -12,7 +12,12 @@ public sealed class EducationCenter
     public decimal MinPrice { get; set; }
     public int Discount { get; init; }
     public bool FreeTrial { get; init; }
-    public bool Verified { get; init; }
+    private bool verified;
+
+    public bool Verified { get => verified; init => verified = value; }
+
+    /// <summary>Значок «Проверено» ставит и снимает администратор.</summary>
+    public void SetVerified(bool value) => verified = value;
     public string Category { get; init; } = string.Empty;
     public string Age { get; init; } = string.Empty;
     public int AgeMin { get; init; }

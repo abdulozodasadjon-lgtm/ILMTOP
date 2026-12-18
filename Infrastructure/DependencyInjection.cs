@@ -8,6 +8,7 @@ using ILMTOP.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace ILMTOP.Infrastructure;
 
@@ -43,6 +44,8 @@ public static class DependencyInjection
         services.AddScoped<IUserAdministrationService, UserAdministrationService>();
         services.AddScoped<ILeadWorkflowService, LeadWorkflowService>();
         services.AddScoped<IReviewService, ReviewService>();
+        services.AddScoped<IControlPanelService, ControlPanelService>();
+        services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<ICenterMediaService, CenterMediaService>();
 
         services.AddSingleton(new NotificationOptions
